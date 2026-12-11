@@ -135,3 +135,8 @@ Standalone artist profiles require Pixiv's public profile endpoint. When an artw
 Discord receives one inline component gallery. Albums of at most ten images use individual photos; larger albums use four-image panels, increasing the group size when needed to fit Discord's ten-media limit (56 images become ten panels). Panels stay in one gallery for client navigation. Source-marked sensitive works retain their spoiler flag. Final rendering, spoiler visibility and caching remain controlled by Discord.
 
 The image relay allows only HTTPS image paths on `i.pximg.net` or Phixiv's image relay, sends Pixiv's Referer, forbids redirects, and caps bodies at 12 MiB with a 7.5-second timeout. It preserves the response image format for downloads. Panel generation has a 12-second rendering budget and reuses the bounded Sharp renderer (5-MiB inputs, 4-megapixel decode limit, no cropping, bounded successful cache). Both endpoints have per-client request limits and concurrency limits. Artwork metadata is capped at 2 MiB/request with a 6.5-second overall deadline, successful caching for 60 seconds and shared pending reads. Source errors remain retryable and uncached. Unit and browser fixtures cover URL validation, identity checks, source failures, profile recovery, image attachments and large galleries; `/status` also probes the supplied real artwork sample.
+
+
+### Extension Pixiv locale (expérimentale)
+
+[Installation Chrome / Edge](extensions/pixiv-session/README.md). La session reste sur Pixiv ; aucun cookie ni catalogue privé n'est transmis au serveur Fxt.
