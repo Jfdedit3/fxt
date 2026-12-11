@@ -10,7 +10,7 @@ export function parsePixivArtwork(body, pages, id) {
   const images = pages.slice(0, 200).map(page => ({ regular: pixivImageSource(page.urls?.regular || page.urls?.original), original: pixivImageSource(page.urls?.original || page.urls?.regular), width: count(page.width), height: count(page.height) })).filter(image => image.regular && image.original);
   if (!images.length) return null;
   const tags = (Array.isArray(body.tags?.tags) ? body.tags.tags : []).map(tag => tag?.tag).filter(tag => typeof tag === "string").slice(0, 100);
-  return { id, title: pixivText(body.illustTitle || body.title), description: pixivText(body.description), authorId: String(body.userId), author: pixivText(body.userName), avatar: pixivImageSource(body.userImageUrl), images, total: count(body.pageCount) || images.length, complete: images.length === Number(body.pageCount || images.length), tags, sensitive: Number(body.xRestrict) > 0 || tags.some(tag => /^R-18/i.test(tag)), created: typeof body.createDate === "string" ? body.createDate : null, likes: count(body.likeCount), bookmarks: count(body.bookmarkCount), views: count(body.viewCount), animation: Number(body.illustType) === 2, source: "pixiv" };
+  return { id, title: pixivText(body.illustTitle || body.title), description: pixivText(body.description), authorId: String(body.userId), author: pixivText(body.userName), avatar: pixivImageSource(body.userImageUrl), images, total: count(body.pageCount) || images.length, complete: images.length === Number(body.pageCount || images.length), tags, sensitive: Number(body.xRestrict) > 0 || tags.some(tag => /^R-18/i.test(tag)), created: typeof body.createDate === "string" ? body.createDate : null, likes: count(body.likeCount), bookmarks: count(body.bookmarkCount), views: count(body.viewCount), animation: Number(body.illustType) === 2, illustrationType: Number(body.illustType), source: "pixiv" };
 }
 export const phixivStatusId = (id, page = 0, range = 0) => ((BigInt(Math.min(range, 255)) << 56n) | (1n << 48n) | (BigInt(id) << 16n) | BigInt(page)).toString();
 export function parsePhixivArtwork(first, last, id) {
@@ -58,21 +58,120 @@ export async function getPixivArtwork(id, fetcher = fetch) {
   })().then(result => { if (shared && result.item) { if (success.size >= 100 && !success.has(id)) success.delete(success.keys().next().value); success.set(id, { at: Date.now(), result }); } return result; }).finally(() => { if (shared) pending.delete(id); });
   if (shared) pending.set(id, task); return task;
 }
-export async function getPixivUser(id, seed, fetcher = fetch) {
-  if (!validPixivId(id)) return { state: "not-found", user: null };
+const PAGE_SIZE = 24;
+const record = value => value && typeof value === "object" && !Array.isArray(value);
+const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+const safeLink = value => {
   try {
-    const signal = AbortSignal.timeout(3500);
-    const [profile, listing] = await Promise.all([readJson(`https://www.pixiv.net/ajax/user/${id}?full=1&lang=en`, fetcher, signal), readJson(`https://www.pixiv.net/ajax/user/${id}/profile/all?lang=en`, fetcher, signal)]);
-    if (profile.status === 404) return { state: "not-found", user: null };
-    const body = profile.data?.body;
-    if (!profile.data?.error && String(body?.userId) === id && typeof body.name === "string" && body.name.trim()) {
-      const ids = [...Object.keys(listing.data?.body?.illusts || {}), ...Object.keys(listing.data?.body?.manga || {})].filter(validPixivId).sort((a,b) => Number(b) - Number(a)).slice(0, 20);
-      return { state: "ready", user: { id, name: pixivText(body.name), bio: pixivText(body.commentHtml || body.comment), avatar: pixivImageSource(body.imageBig || body.image), artworks: ids, limited: !listing.data || Boolean(listing.data.error) } };
-    }
-  } catch { /* Keep a verified author link available when a public artwork supplies identity. */ }
-  if (validPixivId(seed)) {
-    const result = await getPixivArtwork(seed, fetcher);
-    if (result.item?.authorId === id) return { state: "ready", user: { id, name: result.item.author, avatar: result.item.avatar, bio: "", artworks: [seed], limited: true } };
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+};
+export function pixivProfileOptions(query = {}) {
+  const tab = ["all", "illustrations", "manga"].includes(query.tab) ? query.tab : "all";
+  const page = typeof query.page === "string" && /^[1-9]\d{0,4}$/.test(query.page) ? Number(query.page) : 1;
+  return { tab, page };
+}
+export function pixivProfilePath(id, seed, options = {}) {
+  const query = new URLSearchParams();
+  if (validPixivId(seed)) query.set("artwork", seed);
+  if (["illustrations", "manga"].includes(options.tab)) query.set("tab", options.tab);
+  if (Number.isSafeInteger(options.page) && options.page > 1 && options.page <= 99999) query.set("page", String(options.page));
+  return `/pixiv/users/${id}${query.size ? "?" + query : ""}`;
+}
+function artworkMap(body) {
+  if (!record(body)) return null;
+  const validGroup = key => own(body, key) && (record(body[key]) || (Array.isArray(body[key]) && body[key].length === 0));
+  if (!validGroup("illusts") || !validGroup("manga")) return null;
+  const map = new Map();
+  for (const [key, type] of [["illusts", "illustrations"], ["manga", "manga"]]) {
+    for (const [id, info] of Object.entries(body[key])) if (validPixivId(id)) map.set(id, { id, type, info });
   }
-  return { state: "unavailable", user: null };
+  return map;
+}
+function workCard(id, type, value, userId) {
+  const empty = { id, type, title: "", thumbnail: null, pages: null, animation: false, sensitive: false, details: false };
+  if (!record(value) || String(value.id ?? value.illustId) !== id || String(value.userId) !== userId) return empty;
+  const tags = Array.isArray(value.tags) ? value.tags : [];
+  const restricted = Number(value.xRestrict) > 0 || tags.some(tag => typeof tag === "string" && /^R-18/i.test(tag));
+  return { ...empty, title: pixivText(value.title || value.illustTitle), thumbnail: pixivImageSource(value.url || value.urls?.small || value.urls?.regular), pages: count(value.pageCount), animation: Number(value.illustType) === 2, sensitive: restricted, details: true };
+}
+function seedCard(item) {
+  return { id: item.id, type: item.illustrationType === 1 ? "manga" : "illustrations", title: item.title, thumbnail: item.images[0]?.regular || null, pages: item.total, sensitive: item.sensitive, animation: item.animation, details: true };
+}
+async function optionalRead(url, fetcher, deadline, ms = 3000) {
+  try { return await readJson(url, fetcher, AbortSignal.any([deadline, AbortSignal.timeout(ms)])); }
+  catch { return { status: 0, data: null }; }
+}
+const bodyOf = result => result?.status === 200 && result.data?.error === false ? result.data.body : null;
+export async function getPixivUser(id, seed, fetcher = fetch, options = {}) {
+  if (!validPixivId(id)) return { state: "not-found", user: null };
+  const tab = ["all", "illustrations", "manga"].includes(options.tab) ? options.tab : "all";
+  const page = Number.isSafeInteger(options.page) && options.page >= 1 && options.page <= 99999 ? options.page : 1;
+  const deadline = AbortSignal.timeout(10500);
+  const base = `https://www.pixiv.net/ajax/user/${id}`;
+  const [profile, listing] = await Promise.all([
+    optionalRead(`${base}?full=1&lang=en`, fetcher, deadline),
+    optionalRead(`${base}/profile/all?lang=en`, fetcher, deadline)
+  ]);
+  if (profile.status === 404) return { state: "not-found", user: null };
+  const body = bodyOf(profile);
+  const identity = record(body) && String(body.userId) === id && pixivText(body.name) ? body : null;
+  const all = artworkMap(bodyOf(listing));
+  let works = all || new Map();
+  let limited = !all;
+  // A successful profile response does not imply the separate artwork feed works.
+  // /profile/top can supply a smaller public list with thumbnails.
+  if (!works.size || !all) {
+    const top = await optionalRead(`${base}/profile/top?lang=en`, fetcher, deadline);
+    const topWorks = artworkMap(bodyOf(top));
+    if (topWorks?.size) {
+      works = topWorks;
+      limited = !all || !all.size;
+    }
+  }
+  let source = null;
+  if (validPixivId(seed) && (!identity || !works.size || (limited && !works.has(seed)))) {
+    const result = await getPixivArtwork(seed, (url, opts) => fetcher(url, { ...opts, signal: AbortSignal.any([deadline, opts.signal]) }));
+    if (result.item?.authorId === id) source = result.item;
+    if (source && !works.has(seed)) {
+      works.set(seed, { id: seed, type: seedCard(source).type, seed: seedCard(source) });
+      limited = true;
+    }
+  }
+  if (!identity && !source) return { state: "unavailable", user: null };
+  const entries = [...works.values()].sort((a,b) => Number(b.id) - Number(a.id));
+  const filtered = entries.filter(entry => tab === "all" || entry.type === tab);
+  const total = filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const missing = visible.filter(entry => !entry.seed && !workCard(entry.id, entry.type, entry.info, id).details);
+  let details = {};
+  if (missing.length) {
+    const query = new URLSearchParams({ work_category: "illustManga", is_first_page: currentPage === 1 ? "1" : "0", lang: "en" });
+    for (const entry of missing) query.append("ids[]", entry.id);
+    const result = await optionalRead(`${base}/profile/illusts?${query}`, fetcher, deadline);
+    if (record(bodyOf(result)?.works)) details = bodyOf(result).works;
+  }
+  const cards = visible.map(entry => entry.seed || workCard(entry.id, entry.type, details[entry.id] || entry.info, id));
+  const links = [];
+  const addLink = (label, value) => {
+    const url = safeLink(value);
+    if (url && !links.some(link => link.url === url) && links.length < 10) links.push({ label, url });
+  };
+  if (identity) {
+    addLink("Website", typeof identity.webpage === "string" ? identity.webpage : identity.webpage?.url);
+    if (record(identity.social)) for (const [label, value] of Object.entries(identity.social)) addLink(label, typeof value === "string" ? value : value?.url);
+  }
+  return { state: "ready", user: {
+    id, name: identity ? pixivText(identity.name) : source.author,
+    bio: identity ? pixivText(identity.commentHtml || identity.comment) : "",
+    avatar: identity ? pixivImageSource(identity.imageBig || identity.image) : source.avatar,
+    banner: identity ? pixivImageSource(identity.background?.url || identity.backgroundUrl || identity.backgroundImageUrl) : null,
+    following: count(identity?.following), followers: count(identity?.followers ?? identity?.followerCount),
+    links, artworks: visible.map(entry => entry.id), cards, limited: limited || !identity,
+    detailsLimited: cards.some(card => !card.details), tab, page: currentPage, pageCount,
+    counts: { all: entries.length, illustrations: entries.filter(entry => entry.type === "illustrations").length, manga: entries.filter(entry => entry.type === "manga").length }
+  } };
 }

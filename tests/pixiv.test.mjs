@@ -43,3 +43,45 @@ test("Pixiv image relay supplies required provenance and safe inline or attachme
   assert.equal(response.status, 200); assert.match(response.headers.get('content-disposition'), /attachment/);
   assert.equal((await servePixivImage(new Request("https://fxt.test/api/pixiv-image?url=https://example.com/secret"))).status, 400);
 });
+
+test("Pixiv portfolio uses batched artwork metadata and paginates without loading full illustrations", async () => {
+  const userId = "69634878";
+  const ids = Array.from({ length: 25 }, (_, i) => String(1000 + i));
+  const calls = [];
+  const fetcher = async url => {
+    calls.push(url);
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/profile/all")) return Response.json({ error: false, body: { illusts: Object.fromEntries(ids.map(id => [id, null])), manga: { "999": null } } });
+    if (parsed.pathname.endsWith("/profile/illusts")) return Response.json({ error: false, body: { works: Object.fromEntries(parsed.searchParams.getAll("ids[]").map(id => [id, { id, userId, title: "Work " + id, url: image(0), pageCount: 2, xRestrict: 0 }])) } });
+    return Response.json({ error: false, body: { userId, name: "Artist", following: 12, background: { url: "https://i.pximg.net/background/banner.jpg" }, social: { twitter: { url: "https://x.com/artist" }, invalid: { url: "javascript:alert(1)" } } } });
+  };
+  const first = (await getPixivUser(userId, undefined, fetcher)).user;
+  assert.equal(first.cards.length, 24); assert.equal(first.cards[0].id, "1024"); assert.equal(first.pageCount, 2);
+  assert.equal(first.cards[0].thumbnail, image(0)); assert.equal(first.links.length, 1); assert.equal(first.following, 12); assert.ok(first.banner);
+  assert.equal(calls.length, 3);
+  const second = (await getPixivUser(userId, undefined, fetcher, { page: 2 })).user;
+  assert.deepEqual(second.cards.map(card => card.id), ["1000", "999"]);
+  const manga = (await getPixivUser(userId, undefined, fetcher, { tab: "manga" })).user;
+  assert.equal(manga.cards[0].type, "manga");
+});
+test("Pixiv profile/top restores artwork cards when all fails, and does not trust foreign metadata", async () => {
+  const userId = "69634878";
+  const user = (await getPixivUser(userId, undefined, async url => {
+    if (url.includes("/profile/all")) return new Response(null, { status: 503 });
+    if (url.includes("/profile/top")) return Response.json({ error: false, body: { illusts: { "100": { id: "100", userId, title: "Public work", url: image(0), xRestrict: 1 }, "101": { id: "101", userId: "999", title: "Foreign work", url: image(0) } }, manga: {} } });
+    if (url.includes("/profile/illusts")) return new Response(null, { status: 503 });
+    return Response.json({ error: false, body: { userId, name: "Artist" } });
+  })).user;
+  assert.equal(user.limited, true); assert.equal(user.cards.length, 2);
+  assert.equal(user.cards[0].thumbnail, null); assert.equal(user.cards[1].sensitive, true);
+});
+test("a successful Pixiv profile with an empty listing keeps the verified source artwork", async () => {
+  const userId = "69634878";
+  const user = (await getPixivUser(userId, id, async url => {
+    if (url.includes("/profile/")) return Response.json({ error: false, body: { illusts: [], manga: [] } });
+    if (url.includes("/ajax/user/")) return Response.json({ error: false, body: { userId, name: "Artist" } });
+    if (url.includes("/pages")) return Response.json({ error: false, body: pages(12) });
+    return Response.json({ error: false, body: detail });
+  })).user;
+  assert.equal(user.limited, true); assert.equal(user.cards.length, 1); assert.equal(user.cards[0].id, id);
+});

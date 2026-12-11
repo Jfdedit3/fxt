@@ -386,7 +386,10 @@ test("Pixiv artwork links open all images, link to the artist and provide groupe
   const gallery = JSON.parse(raw).component.components.find(c => c.type === 12); expect(gallery.items).toHaveLength(3);
   const panel = await request.get(gallery.items[0].media.url); expect(panel.status()).toBe(200); expect(panel.headers()["content-type"]).toBe("image/jpeg");
   await page.locator(".youtubeAuthor").click(); await expect(page.getByRole("heading", { name: "Pixiv artist" })).toBeVisible();
-  await page.locator(".channelEntry a").click(); await expect(page.getByRole("heading", { name: "Pixiv gallery fixture" })).toBeVisible();
+  await expect(page.locator(".pixivGrid .pixivWork")).toHaveCount(1);
+  await expect(page.locator(".pixivWorkTitle")).toContainText("Pixiv gallery fixture");
+  await expect(page.locator(".pixivWorkImage img")).toHaveAttribute("src", /pixiv-image/);
+  await page.locator(".pixivGrid .channelEntry a").click(); await expect(page.getByRole("heading", { name: "Pixiv gallery fixture" })).toBeVisible();
 });
 
 test("Pixiv image relays return inline previews, downloadable files and genuine source errors", async ({ request }) => {
