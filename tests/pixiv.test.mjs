@@ -85,3 +85,29 @@ test("a successful Pixiv profile with an empty listing keeps the verified source
   })).user;
   assert.equal(user.limited, true); assert.equal(user.cards.length, 1); assert.equal(user.cards[0].id, id);
 });
+test("a public artwork supplies same-author work IDs when Pixiv listing is empty", async () => {
+  const userId = "69634878";
+  const user = (await getPixivUser(userId, id, async url => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/profile/illusts")) return Response.json({ error: false, body: { works: { "1234": { id: "1234", userId, title: "Another work", url: image(0), illustType: 0 } } } });
+    if (parsed.pathname.includes("/profile/")) return Response.json({ error: false, body: { illusts: [], manga: [] } });
+    if (parsed.pathname.includes("/ajax/user/")) return Response.json({ error: false, body: { userId, name: "Artist" } });
+    if (parsed.pathname.endsWith("/pages")) return Response.json({ error: false, body: pages(12) });
+    return Response.json({ error: false, body: { ...detail, userIllusts: { [id]: null, "1234": null, "1235": { id: "1235", userId: "999" } } } });
+  })).user;
+  assert.equal(user.limited, true);
+  assert.deepEqual(user.cards.map(card => card.id), [id, "1234"]);
+  assert.equal(user.cards[1].title, "Another work");
+  assert.equal(user.cards[1].type, "illustrations");
+});
+test("one missing category cannot discard valid Pixiv artwork IDs", async () => {
+  const userId = "69634878";
+  const user = (await getPixivUser(userId, undefined, async url => {
+    if (url.includes("/profile/all")) return Response.json({ error: false, body: { illusts: { "1234": null } } });
+    if (url.includes("/profile/top")) return Response.json({ error: false, body: { manga: { "1235": { id: "1235", userId, title: "Manga" } } } });
+    if (url.includes("/profile/illusts")) return Response.json({ error: false, body: { works: {} } });
+    return Response.json({ error: false, body: { userId, name: "Artist" } });
+  })).user;
+  assert.equal(user.limited, true);
+  assert.deepEqual(user.artworks, ["1235", "1234"]);
+});

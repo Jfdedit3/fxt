@@ -29,7 +29,9 @@ export function parsePhixivArtwork(first, last, id) {
   return { id, title: pixivText(title) || "Pixiv artwork", description: pixivText(first.content), authorId: String(first.account.id), author: pixivText(first.account.display_name), avatar: pixivImageSource(first.account.avatar), images: urls.map(url => ({ regular: url, original: url, width: null, height: null })), total: complete ? urls.length : null, complete, tags, sensitive: tags.some(tag => /^R-18/i.test(tag)), created: first.created_at || null, likes: null, bookmarks: null, views: null, animation: false, source: "phixiv" };
 }
 async function readJson(url, fetcher, signal) {
-  const response = await fetcher(url, { headers: { Accept: "application/json", Referer: "https://www.pixiv.net/", "User-Agent": "Mozilla/5.0" }, signal, redirect: "error", cache: "no-store" });
+  const user = /^https:\/\/www\.pixiv\.net\/ajax\/user\/(\d+)(?:[/?]|$)/.exec(url);
+  const referer = user ? `https://www.pixiv.net/users/${user[1]}` : "https://www.pixiv.net/";
+  const response = await fetcher(url, { headers: { Accept: "application/json", Referer: referer, "User-Agent": "Mozilla/5.0" }, signal, redirect: "error", cache: "no-store" });
   if (!response.ok) { await response.body?.cancel(); return { status: response.status, data: null }; }
   return { status: 200, data: JSON.parse(await limitedYouTubeText(response, 2 * 1024 * 1024)) };
 }
@@ -81,20 +83,41 @@ export function pixivProfilePath(id, seed, options = {}) {
 }
 function artworkMap(body) {
   if (!record(body)) return null;
-  const validGroup = key => own(body, key) && (record(body[key]) || (Array.isArray(body[key]) && body[key].length === 0));
-  if (!validGroup("illusts") || !validGroup("manga")) return null;
-  const map = new Map();
-  for (const [key, type] of [["illusts", "illustrations"], ["manga", "manga"]]) {
-    for (const [id, info] of Object.entries(body[key])) if (validPixivId(id)) map.set(id, { id, type, info });
+  const validGroup = key => own(body, key) && (record(body[key]) || (Array.isArray(body[key]) && body[key].length === 0) || body[key] === null);
+  const groups = [["illusts", "illustrations"], ["manga", "manga"]].filter(([key]) => validGroup(key));
+  if (!groups.length) return null;
+  const works = new Map();
+  for (const [key, type] of groups) {
+    for (const [id, info] of Object.entries(body[key] || {})) if (validPixivId(id)) works.set(id, { id, type, info });
   }
-  return map;
+  return { works, complete: groups.length === 2 };
+}
+function mergeWorks(target, incoming) {
+  for (const [id, entry] of incoming) {
+    const current = target.get(id);
+    if (!current) target.set(id, entry);
+    else if (!current.info && entry.info) target.set(id, { ...current, info: entry.info });
+  }
+}
+// Pixiv's ordinary public artwork detail can include userIllusts, a list of
+// the same artist's other works. Treat it as partial, never as a full catalogue.
+function publicAuthorWorks(body, seed, userId) {
+  const works = new Map();
+  if (!record(body) || String(body.illustId || body.id) !== seed || String(body.userId) !== userId || !record(body.userIllusts)) return works;
+  for (const [id, info] of Object.entries(body.userIllusts)) {
+    if (!validPixivId(id)) continue;
+    if (record(info) && (info.userId != null && String(info.userId) !== userId || info.id != null && String(info.id) !== id)) continue;
+    const type = record(info) && info.illustType != null ? (Number(info.illustType) === 1 ? "manga" : "illustrations") : "unknown";
+    works.set(id, { id, type, info });
+  }
+  return works;
 }
 function workCard(id, type, value, userId) {
   const empty = { id, type, title: "", thumbnail: null, pages: null, animation: false, sensitive: false, details: false };
   if (!record(value) || String(value.id ?? value.illustId) !== id || String(value.userId) !== userId) return empty;
   const tags = Array.isArray(value.tags) ? value.tags : [];
   const restricted = Number(value.xRestrict) > 0 || tags.some(tag => typeof tag === "string" && /^R-18/i.test(tag));
-  return { ...empty, title: pixivText(value.title || value.illustTitle), thumbnail: pixivImageSource(value.url || value.urls?.small || value.urls?.regular), pages: count(value.pageCount), animation: Number(value.illustType) === 2, sensitive: restricted, details: true };
+  return { ...empty, type: value.illustType != null ? (Number(value.illustType) === 1 ? "manga" : "illustrations") : type, title: pixivText(value.title || value.illustTitle), thumbnail: pixivImageSource(value.url || value.urls?.small || value.urls?.regular), pages: count(value.pageCount), animation: Number(value.illustType) === 2, sensitive: restricted, details: true };
 }
 function seedCard(item) {
   return { id: item.id, type: item.illustrationType === 1 ? "manga" : "illustrations", title: item.title, thumbnail: item.images[0]?.regular || null, pages: item.total, sensitive: item.sensitive, animation: item.animation, details: true };
@@ -108,35 +131,49 @@ export async function getPixivUser(id, seed, fetcher = fetch, options = {}) {
   if (!validPixivId(id)) return { state: "not-found", user: null };
   const tab = ["all", "illustrations", "manga"].includes(options.tab) ? options.tab : "all";
   const page = Number.isSafeInteger(options.page) && options.page >= 1 && options.page <= 99999 ? options.page : 1;
-  const deadline = AbortSignal.timeout(10500);
+  const deadline = AbortSignal.timeout(14000);
   const base = `https://www.pixiv.net/ajax/user/${id}`;
   const [profile, listing] = await Promise.all([
     optionalRead(`${base}?full=1&lang=en`, fetcher, deadline),
-    optionalRead(`${base}/profile/all?lang=en`, fetcher, deadline)
+    optionalRead(`${base}/profile/all?lang=en`, fetcher, deadline, 5000)
   ]);
   if (profile.status === 404) return { state: "not-found", user: null };
   const body = bodyOf(profile);
   const identity = record(body) && String(body.userId) === id && pixivText(body.name) ? body : null;
   const all = artworkMap(bodyOf(listing));
-  let works = all || new Map();
-  let limited = !all;
-  // A successful profile response does not imply the separate artwork feed works.
-  // /profile/top can supply a smaller public list with thumbnails.
-  if (!works.size || !all) {
-    const top = await optionalRead(`${base}/profile/top?lang=en`, fetcher, deadline);
+  const works = all?.works || new Map();
+  let limited = !all?.complete;
+  if (!works.size || limited || (validPixivId(seed) && !works.has(seed))) {
+    // All/top are independent public endpoints. A missing category or a
+    // partial response must not erase the other valid category.
+    const top = await optionalRead(`${base}/profile/top?lang=en`, fetcher, deadline, 4000);
     const topWorks = artworkMap(bodyOf(top));
-    if (topWorks?.size) {
-      works = topWorks;
-      limited = !all || !all.size;
+    if (topWorks?.works.size) {
+      const previous = works.size;
+      mergeWorks(works, topWorks.works);
+      if (works.size !== previous) limited = true;
     }
   }
   let source = null;
-  if (validPixivId(seed) && (!identity || !works.size || (limited && !works.has(seed)))) {
-    const result = await getPixivArtwork(seed, (url, opts) => fetcher(url, { ...opts, signal: AbortSignal.any([deadline, opts.signal]) }));
-    if (result.item?.authorId === id) source = result.item;
-    if (source && !works.has(seed)) {
-      works.set(seed, { id: seed, type: seedCard(source).type, seed: seedCard(source) });
-      limited = true;
+  if (validPixivId(seed) && (!identity || !works.size || limited || !works.has(seed))) {
+    // Use only the normal anonymous Pixiv detail response for additional IDs.
+    // No cookies, private API, login impersonation or guessed artwork IDs.
+    const [detail, result] = await Promise.all([
+      optionalRead(`https://www.pixiv.net/ajax/illust/${seed}?lang=en`, fetcher, deadline, 3500),
+      !identity || !works.has(seed) ? getPixivArtwork(seed, (url, opts) => fetcher(url, { ...opts, signal: AbortSignal.any([deadline, opts.signal]) })) : null
+    ]);
+    const related = publicAuthorWorks(bodyOf(detail), seed, id);
+    if (related.size) {
+      const previous = works.size;
+      mergeWorks(works, related);
+      if (works.size !== previous) limited = true;
+    }
+    if (result?.item?.authorId === id) source = result.item;
+    if (source) {
+      const card = seedCard(source);
+      if (!works.has(seed)) limited = true;
+      const previous = works.get(seed);
+      works.set(seed, { ...previous, id: seed, type: card.type, seed: card });
     }
   }
   if (!identity && !source) return { state: "unavailable", user: null };

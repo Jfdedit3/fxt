@@ -8,7 +8,7 @@ import { siteOrigin } from "../../../site-url.mjs";
 import CopyLinkButton from "../../../[username]/status/[id]/CopyLinkButton";
 import ShareButton from "../../../ShareButton";
 
-export const maxDuration = 20;
+export const maxDuration = 25;
 const load = cache((id, seed, tab, page) => getPixivUser(id, seed, undefined, { tab, page }));
 const tabs = [["all", "All artworks"], ["illustrations", "Illustrations"], ["manga", "Manga"]];
 
@@ -56,7 +56,7 @@ export default async function Profile({ params, searchParams }) {
         {user.bio && <p className="profileBio">{user.bio}</p>}
         {user.links.length > 0 && <div className="pixivSocials">{user.links.map(link => <a key={link.url} href={link.url} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</div>}
         <dl className="profileStats">{[["followers","Followers"],["following","Following"]].filter(([key]) => user[key] !== null).map(([key,label]) => <div key={key}><dd><LocalNumber value={user[key]} /></dd><dt><T>{label}</T></dt></div>)}{!user.limited && <div><dd><LocalNumber value={user.counts.all} /></dd><dt><T>Artworks</T></dt></div>}</dl>
-        {user.limited && <p className="detailMeta"><T>Pixiv limits access to this profile. Available public information is shown.</T></p>}
+        {user.limited && <p className="detailMeta"><T>Partial portfolio: only artworks returned by public sources are listed.</T> · <LocalNumber value={user.counts.all} /> <T>Artworks</T></p>}
         <div className="postActions"><CopyLinkButton url={url} /><ShareButton url={url} title={user.name} /></div>
       </div>
       <nav className="profileTabs" aria-label="Artwork categories">{tabs.map(([tab,label]) => <Link key={tab} href={pixivProfilePath(id, seed, { tab })} prefetch={false} aria-current={tab === user.tab ? "page" : undefined}><T>{label}</T>{!user.limited && <span className="pixivTabCount"> · <LocalNumber value={user.counts[tab]} /></span>}</Link>)}</nav>

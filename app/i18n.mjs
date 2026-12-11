@@ -2,6 +2,7 @@ export const fr = {
   "View on Pixiv ↗": "Voir sur Pixiv ↗",
   "Artwork": "Illustration",
   "Artworks": "Œuvres",
+  "Partial portfolio: only artworks returned by public sources are listed.": "Portfolio partiel : seules les œuvres renvoyées par les sources publiques sont affichées.",
   "All artworks": "Toutes les œuvres",
   "Illustrations": "Illustrations",
   "Manga": "Mangas",
