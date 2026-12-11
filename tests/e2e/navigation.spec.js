@@ -43,6 +43,19 @@ test("public post links recover profiles when all profile and feed endpoints fai
   await expect(page).toHaveURL(/post_id=42424242/);
 });
 
+test("vxTwitter restores a public post after FxTwitter returns 404", async ({ page }) => {
+  const response = await page.goto("/VxFallback/status/55555555");
+  expect(response.status()).toBe(200);
+  await expect(page.locator(".postText")).toHaveText("Recovered through vxTwitter");
+  await expect(page.locator(".postCard .authorProfileLink")).toContainText("Vx fallback");
+});
+
+test("a vxTwitter outage combined with FxTwitter 404 returns 503", async ({ page }) => {
+  const response = await page.goto("/VxFallback/status/66666666");
+  expect(response.status()).toBe(503);
+  await expect(page.getByRole("heading", { name: "Temporarily unavailable" })).toBeVisible();
+});
+
 test("missing posts and profiles have real 404 responses", async ({ page }) => {
   const post = await page.goto("/HoldingNuts_3D/status/1");
   expect(post.status()).toBe(404);
@@ -280,7 +293,7 @@ test("mobile gallery supports swiping, zooming and a graceful fullscreen fallbac
 
 test("service status checks public sample parsing and exposes a readable dashboard", async ({ page, request }) => {
   const response = await request.get("/api/health"); expect(response.status()).toBe(200);
-  const health = await response.json(); expect(health.status).toBe("operational"); expect(health.checks).toHaveLength(6);
+  const health = await response.json(); expect(health.status).toBe("operational"); expect(health.checks).toHaveLength(7);
   await page.goto("/status");
   await expect(page.getByText("All checks passed", { exact: true })).toBeVisible();
   await page.locator("#site-language").selectOption("fr");

@@ -1,5 +1,6 @@
 import { fetchApi } from "./upstream.mjs";
 import { normalizePost } from "./post-schema.mjs";
+import { getVxPost } from "./vx-post.mjs";
 
 export function validParams(username, id) {
   return /^[a-zA-Z0-9_]{1,50}$/.test(username) && /^\d{1,30}$/.test(id);
@@ -14,18 +15,21 @@ export async function getPostResult(username, id, fetcher = fetch) {
   const states = [];
   for (const endpoint of endpoints) {
     const result = await fetchApi(endpoint, fetcher);
-    states.push(result.state);
-    if (result.state === "invalid") {
-      if (endpoint === endpoints[0]) return { state: "not-found", post: null };
-      states[states.length - 1] = "not-found";
+    if (result.state !== "ready") {
+      states.push(result.state);
       continue;
     }
-    if (result.state !== "ready") continue;
     const data = result.data;
     const post = [data.status, data.tweet, data.data?.status, data.data?.tweet, data.data].map(candidate => normalizePost(candidate, id)).find(Boolean);
     if (post) return { state: "ready", post };
-    states[states.length - 1] = "unavailable";
+    states.push("unavailable");
   }
+  const fallback = await getVxPost(username, id, fetcher);
+  if (fallback.post) return fallback;
+  // A single provider can emit false 404s or 400s during an outage.
+  // Only return a 404 if both Fx endpoints and vx independently report absence.
+  // This indicates no public result, not proof the author deleted the post.
+  states.push(fallback.state);
   return { state: states.every(state => state === "not-found") ? "not-found" : "unavailable", post: null };
 }
 

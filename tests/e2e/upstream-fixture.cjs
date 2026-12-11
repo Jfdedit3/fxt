@@ -47,6 +47,13 @@ globalThis.fetch = async function(input, options) {
     if (url.pathname.startsWith("/post/")) return new Response(`var ytInitialData = ${JSON.stringify({ contents: { backstagePostRenderer: { postId: url.pathname.split("/").pop(), authorText: { simpleText: "YouTube creator" }, authorEndpoint: { browseEndpoint: { browseId: "UCaaaaaaaaaaaaaaaaaaaaaa" } }, contentText: { runs: [{ text: "Community gallery fixture" }] }, backstageAttachment: { postMultiImageRenderer: { images: [1, 2, 3].map(index => ({ backstageImageRenderer: { image: { thumbnails: [{ url: `https://yt3.ggpht.com/community-${index}=s640` }] } } })) } } } } })};`);
     if (url.pathname === "/watch") return new Response(`var ytInitialPlayerResponse = ${JSON.stringify({ microformat: { playerMicroformatRenderer: { publishDate: "2025-01-02" } }, videoDetails: { videoId: url.searchParams.get("v"), title: "YouTube video fixture", author: "YouTube creator", shortDescription: "Video description", viewCount: "123", lengthSeconds: "61", likeCount: "12", channelId: "UCaaaaaaaaaaaaaaaaaaaaaa", thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg" }] } } })};`);
   }
+  if (href.startsWith("https://api.vxtwitter.com/")) {
+    const id = new URL(href).pathname.split("/").pop();
+    if (id === "20") return Response.json({ tweetID: "20", user_screen_name: "jack", user_name: "Jack", text: "Public source check" });
+    if (id === "55555555") return Response.json({ tweetID: id, user_screen_name: "VxFallback", user_name: "Vx fallback", text: "Recovered through vxTwitter", media_extended: [{ type: "image", url: "https://pbs.twimg.com/fixture.jpg" }] });
+    if (id === "66666666") return new Response(null, { status: 503 });
+    return new Response(null, { status: 404 });
+  }
   if (!href.startsWith("https://api.fxtwitter.com/")) return original.call(this, input, options);
   const url = new URL(href);
   if (url.pathname === "/2/status/2121376693227294813") return Response.json({ status: { id: "2121376693227294813", author: { ...author, screen_name: "TakhiAI" }, text: "Twelve photo fixture", media: { all: Array.from({ length: 12 }, (_value, index) => ({ type: "photo", url: `https://pbs.twimg.com/media/mosaic-fixture-${index + 1}.jpg?name=orig` })) } } });

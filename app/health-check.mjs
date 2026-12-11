@@ -1,5 +1,6 @@
 import { getPixivArtwork } from "./pixiv-data.mjs";
 import { getPostResult } from "./post-data.mjs";
+import { getVxPost } from "./vx-post.mjs";
 import { fetchApi } from "./upstream.mjs";
 import { normalizeAuthor } from "./post-schema.mjs";
 import { getYouTubeResult } from "./youtube-data.mjs";
@@ -8,6 +9,11 @@ export async function runHealthChecks(checks) {
   const tasks = checks || {
     pixiv_artwork: async () => { const result = await getPixivArtwork("109546448"); return Boolean(result.item && result.item.images.length); },
     x: async () => { const signal = AbortSignal.timeout(6500); const result = await getPostResult("jack", "20", (url, options) => fetch(url, { ...options, next: undefined, cache: "no-store", signal: AbortSignal.any([signal, options.signal]) })); return Boolean(result.post); },
+    x_vx: async () => {
+      const signal = AbortSignal.timeout(6500);
+      const result = await getVxPost("jack", "20", (url, options) => fetch(url, { ...options, next: undefined, cache: "no-store", signal: AbortSignal.any([signal, options.signal]) }));
+      return Boolean(result.post);
+    },
     x_profile: async () => {
       const signal = AbortSignal.timeout(6500);
       const result = await fetchApi("https://api.fxtwitter.com/2/profile/jack", (url, options) => fetch(url, { ...options, next: undefined, cache: "no-store", signal: AbortSignal.any([signal, options.signal]) }));

@@ -41,7 +41,7 @@ test("malformed posts, API error objects and unrelated IDs are rejected", async 
   const missing = await getPostResult("HoldingNuts_3D", post.id, async () => new Response(null, { status: 404 }));
   assert.equal(missing.state, "not-found");
   const invalid = await getPostResult("NASA", "1", async () => new Response(null, { status: 400 }));
-  assert.equal(invalid.state, "not-found");
+  assert.equal(invalid.state, "unavailable");
   const valid = await getPostResult("i", post.id, async () => Response.json({ status: post }));
   assert.equal(valid.post.author.screen_name, author.screen_name);
 });
@@ -50,4 +50,27 @@ test("avatar links can recover a profile directly by its public numeric ID", asy
   const result = await getProfile("HoldingNuts_3D", async url => url.endsWith("/id:123456") ? Response.json({ user: author }) : new Response(null, { status: 404 }), "123456");
   assert.equal(result.state, "ready");
   assert.equal(result.user.id, "123456");
+});
+
+test("vxTwitter restores posts after Fx 404 or 400 and maps media and statistics", async () => {
+  for (const status of [404, 400, 503]) {
+    const result = await getPostResult("i", post.id, async url => url.startsWith("https://api.vxtwitter.com/") ?
+      Response.json({ tweetID: post.id, user_screen_name: "Alice", user_name: "Alice", text: "Recovered", likes: 7, retweets: 2, media_extended: [{ type: "image", url: "https://pbs.twimg.com/media/photo.jpg", size: { width: 800, height: 600 } }, { type: "video", url: "https://video.twimg.com/tweet_video/gif.mp4" }], mediaURLs: ["https://pbs.twimg.com/media/photo.jpg"] }) :
+      new Response(null, { status }));
+    assert.equal(result.state, "ready");
+    assert.equal(result.post.author.screen_name, "Alice");
+    assert.equal(result.post.reposts, 2);
+    assert.deepEqual(result.post.media.all.map(item => item.type), ["photo", "gif"]);
+    assert.equal(result.post.media.all[0].width, 800);
+  }
+});
+
+test("post lookup distinguishes mixed failures from unanimous not found", async () => {
+  for (const status of [400, 429, 503]) {
+    const result = await getPostResult("alice", post.id, async url => new Response(null, { status: url.includes("api.vxtwitter") ? status : 404 }));
+    assert.equal(result.state, "unavailable");
+  }
+  const wrong = await getPostResult("alice", post.id, async url => url.includes("api.vxtwitter") ? Response.json({ tweetID: "123", user_screen_name: "Alice" }) : new Response(null, { status: 404 }));
+  assert.equal(wrong.state, "unavailable");
+  assert.equal((await getPostResult("alice", post.id, async () => new Response(null, { status: 404 }))).state, "not-found");
 });
