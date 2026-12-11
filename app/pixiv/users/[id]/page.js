@@ -7,6 +7,7 @@ import { T, LocalNumber } from "../../../Language";
 import { siteOrigin } from "../../../site-url.mjs";
 import CopyLinkButton from "../../../[username]/status/[id]/CopyLinkButton";
 import ShareButton from "../../../ShareButton";
+import PixivLocalPanel from "../../../PixivLocalPanel";
 
 export const maxDuration = 25;
 const load = cache((id, seed, tab, page) => getPixivUser(id, seed, undefined, { tab, page }));
@@ -73,6 +74,7 @@ export default async function Profile({ params, searchParams }) {
       </div>
       <nav className="profileTabs" aria-label="Artwork categories">{tabs.map(([tab,label]) => <Link key={tab} href={pixivProfilePath(id, seed, { tab })} prefetch={false} aria-current={tab === user.tab ? "page" : undefined}><T>{label}</T>{(!user.limited || tab === "series" && user.counts.series > 0) && <span className="pixivTabCount"> · <LocalNumber value={user.counts[tab]} /></span>}</Link>)}</nav>
     </section>
+    <PixivLocalPanel />
     <section className="pixivWorks" aria-label="Artworks">
       <div className="pixivWorksHeader"><h2><T>{tabs.find(([tab]) => tab === user.tab)[1]}</T></h2>{user.pageCount > 1 && <span><T>Page</T> {user.page} / {user.pageCount}</span>}</div>
       {user.detailsLimited && <p className="detailMeta"><T>Some artwork previews could not be loaded.</T></p>}

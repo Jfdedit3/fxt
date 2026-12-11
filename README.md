@@ -140,3 +140,5 @@ The image relay allows only HTTPS image paths on `i.pximg.net` or Phixiv's image
 ### Extension Pixiv locale (expérimentale)
 
 [Installation Chrome / Edge](extensions/pixiv-session/README.md). La session reste sur Pixiv ; aucun cookie ni catalogue privé n'est transmis au serveur Fxt.
+
+L’extension v0.2.0 ajoute un panneau local directement dans les profils et œuvres Pixiv de Fxt. Voir les [instructions de mise à jour](extensions/pixiv-session/README.md).

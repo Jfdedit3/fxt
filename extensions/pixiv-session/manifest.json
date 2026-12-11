@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Fxt – Pixiv local",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ouvre et consulte les profils Pixiv dans votre session locale, sans transmettre vos cookies à Fxt.",
   "permissions": [
     "activeTab",
-    "scripting"
+    "scripting",
+    "storage"
   ],
   "host_permissions": [
     "https://www.pixiv.net/*"
@@ -13,5 +14,26 @@
   "action": {
     "default_title": "Fxt – Pixiv local",
     "default_popup": "popup.html"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://fxt-pi.vercel.app/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "panel.html"
+      ],
+      "matches": [
+        "https://fxt-pi.vercel.app/*"
+      ]
+    }
+  ]
 }

@@ -19,3 +19,6 @@ Extension Manifest V3 pour Chrome et Edge. Elle consulte, sur action explicite, 
 - Pas de publication sur le Chrome Web Store ; installer localement. À vérifier sur Chrome/Edge avec une session réelle.
 
 Tests de logique : `node --test extensions/pixiv-session/catalog.test.mjs`.
+
+## Version 0.2.0 — intégration dans Fxt
+Mettre à jour le dossier de l’extension, puis cliquer sur Actualiser dans chrome://extensions et accepter la permission Fxt. Ouvrir un onglet Pixiv dans la même fenêtre. Sur un profil ou une œuvre Fxt, le panneau Pixiv local s’affiche dans la page. Cliquer sur Charger depuis Pixiv ; l’option automatique mémorise uniquement un booléen dans l’extension. Les réponses et identifiants restent dans le cadre d’origine extension, sans messages vers le site. Les liens ouvrent Pixiv. Aucun transfert de cookie, de catalogue ou d’image vers Vercel. Le site conserve sa galerie publique. Les pages qui redirigent avant leur affichage ne présentent pas ce panneau. L’ancienne fenêtre de l’extension reste disponible.

@@ -1,4 +1,6 @@
 export const fr = {
+  "Install or update the browser extension ↗": "Installer ou mettre à jour l’extension ↗",
+  "Use your own Pixiv session locally with the Fxt extension. Your session is never sent to this server.": "Utilisez votre session Pixiv localement avec l’extension Fxt. Votre session n’est jamais envoyée à ce serveur.",
   "View on Pixiv ↗": "Voir sur Pixiv ↗",
   "Artwork": "Illustration",
   "Artworks": "Œuvres",
