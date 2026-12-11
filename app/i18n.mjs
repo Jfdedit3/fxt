@@ -1,6 +1,7 @@
 export const fr = {
-  "Install or update the browser extension ↗": "Installer ou mettre à jour l’extension ↗",
-  "Use your own Pixiv session locally with the Fxt extension. Your session is never sent to this server.": "Utilisez votre session Pixiv localement avec l’extension Fxt. Votre session n’est jamais envoyée à ce serveur.",
+  "Full artist catalogue unavailable from Phixiv": "Catalogue complet indisponible via Phixiv",
+  "Phixiv returns individual artworks, not artist catalogues. Open Pixiv to view the complete profile.": "Phixiv fournit les œuvres individuelles, pas le catalogue des artistes. Ouvrez Pixiv pour consulter le profil complet.",
+  "Referenced artwork": "Œuvre de référence",
   "View on Pixiv ↗": "Voir sur Pixiv ↗",
   "Artwork": "Illustration",
   "Artworks": "Œuvres",

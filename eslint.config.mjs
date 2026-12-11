@@ -5,7 +5,6 @@ import hooks from "eslint-plugin-react-hooks";
 export default [
   { ignores: [".next/**", "node_modules/**", "playwright-report/**", "test-results/**"] },
   js.configs.recommended,
-  { files: ["extensions/pixiv-session/**/*.{js,mjs}"], languageOptions: { globals: { chrome: "readonly" } } },
   {
     files: ["**/*.{js,mjs,cjs}"],
     languageOptions: { globals: { ...globals.node, ...globals.browser }, parserOptions: { ecmaFeatures: { jsx: true } } },

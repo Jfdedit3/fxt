@@ -126,19 +126,16 @@ The planner respects Discord's ten-media total and 3,000-byte payload budget. It
 
 ## Pixiv illustrations, manga pages and artist profiles
 
-The converter accepts `pixiv.net/artworks/ID`, localized artwork links (including `/en/artworks/ID`), `/users/ID` and legacy member links. Share `/pixiv/artworks/ID` on the Fxt domain; replacing the Pixiv domain also supports `/artworks/ID`. Artwork pages show available text, tags, dates, counts and up to 200 source images, with swipe/zoom navigation, downloads, English/French controls and a link to the artist. Public artist profiles show the available description and latest 20 artwork links.
+The converter accepts `pixiv.net/artworks/ID`, localized artwork links (including `/en/artworks/ID`), `/users/ID` and legacy member links. Share `/pixiv/artworks/ID` on the Fxt domain; replacing the Pixiv domain also supports `/artworks/ID`. Artwork pages show available text, tags, dates, counts and up to 200 source images, with swipe/zoom navigation, downloads, English/French controls and a link to the artist. Artist profiles are limited to verified artwork references.
 
-Pixiv's anonymous JSON endpoints are tried first. When they are blocked or unavailable, artwork metadata can fall back to [Phixiv's documented public status API](https://github.com/thelaao/phixiv). The packed status identifier includes the artwork ID, language and page selection; responses must match the requested identity. A matching first/last page URL template allows reconstruction of all numbered master previews; otherwise only confirmed returned images are shown with an incomplete-gallery notice. Phixiv images are previews (typically 1200 pixels), not guaranteed original-quality downloads. The page identifies this source and links to Pixiv for originals. No account cookies, login credentials or personal sessions are used.
+Phixiv is the only artwork metadata provider. Its public status API returns bounded preview metadata. No direct Pixiv AJAX calls, account cookies or browser extension are used. Phixiv previews are not guaranteed original quality.
 
-Standalone artist profiles require Pixiv's public profile endpoint. When an artwork supplies a verified author identity, its artist link can still open a limited profile with that known artwork. The limitation is shown explicitly; counts and biographies are never fabricated. Login-required/private/deleted works can remain unavailable. Ugoira animation playback and novels are not supported; recognized animations show their poster and a link to Pixiv.
+Phixiv has no artist catalogue API. Fxt can show a verified author and the referenced artwork from a status response; standalone profiles show a clear limitation and a link to Pixiv.
 
 Discord receives one inline component gallery. Albums of at most ten images use individual photos; larger albums use four-image panels, increasing the group size when needed to fit Discord's ten-media limit (56 images become ten panels). Panels stay in one gallery for client navigation. Source-marked sensitive works retain their spoiler flag. Final rendering, spoiler visibility and caching remain controlled by Discord.
 
 The image relay allows only HTTPS image paths on `i.pximg.net` or Phixiv's image relay, sends Pixiv's Referer, forbids redirects, and caps bodies at 12 MiB with a 7.5-second timeout. It preserves the response image format for downloads. Panel generation has a 12-second rendering budget and reuses the bounded Sharp renderer (5-MiB inputs, 4-megapixel decode limit, no cropping, bounded successful cache). Both endpoints have per-client request limits and concurrency limits. Artwork metadata is capped at 2 MiB/request with a 6.5-second overall deadline, successful caching for 60 seconds and shared pending reads. Source errors remain retryable and uncached. Unit and browser fixtures cover URL validation, identity checks, source failures, profile recovery, image attachments and large galleries; `/status` also probes the supplied real artwork sample.
 
 
-### Extension Pixiv locale (expérimentale)
 
-[Installation Chrome / Edge](extensions/pixiv-session/README.md). La session reste sur Pixiv ; aucun cookie ni catalogue privé n'est transmis au serveur Fxt.
 
-L’extension v0.2.0 ajoute un panneau local directement dans les profils et œuvres Pixiv de Fxt. Voir les [instructions de mise à jour](extensions/pixiv-session/README.md).

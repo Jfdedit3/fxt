@@ -397,8 +397,8 @@ test("Pixiv image relays return inline previews, downloadable files and genuine 
   const image = await request.get("/api/pixiv-image?url=" + encodeURIComponent(url)); expect(image.status()).toBe(200); expect(image.headers()["content-disposition"]).toBeUndefined();
   const download = await request.get("/api/pixiv-image?url=" + encodeURIComponent(url) + "&download=1"); expect(download.headers()["content-disposition"]).toContain("attachment");
   expect((await request.get("/artworks/109546448")).status()).toBe(200);
-  expect((await request.get("/pixiv/artworks/99999999999")).status()).toBe(404);
-  expect((await request.get("/pixiv/artworks/88888888888", { headers: { "User-Agent": "Discordbot/2.0" } })).status()).toBe(503);
+  expect((await request.get("/pixiv/artworks/99999999")).status()).toBe(404);
+  expect((await request.get("/pixiv/artworks/88888888", { headers: { "User-Agent": "Discordbot/2.0" } })).status()).toBe(503);
 });
 
 test("Download selects original X photos even in panel mode and saves one file or a ZIP", async ({ page }) => {
