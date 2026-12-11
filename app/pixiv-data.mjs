@@ -70,14 +70,14 @@ const safeLink = value => {
   } catch { return null; }
 };
 export function pixivProfileOptions(query = {}) {
-  const tab = ["all", "illustrations", "manga"].includes(query.tab) ? query.tab : "all";
+  const tab = ["all", "illustrations", "manga", "series"].includes(query.tab) ? query.tab : "all";
   const page = typeof query.page === "string" && /^[1-9]\d{0,4}$/.test(query.page) ? Number(query.page) : 1;
   return { tab, page };
 }
 export function pixivProfilePath(id, seed, options = {}) {
   const query = new URLSearchParams();
   if (validPixivId(seed)) query.set("artwork", seed);
-  if (["illustrations", "manga"].includes(options.tab)) query.set("tab", options.tab);
+  if (["illustrations", "manga", "series"].includes(options.tab)) query.set("tab", options.tab);
   if (Number.isSafeInteger(options.page) && options.page > 1 && options.page <= 99999) query.set("page", String(options.page));
   return `/pixiv/users/${id}${query.size ? "?" + query : ""}`;
 }
@@ -91,6 +91,19 @@ function artworkMap(body) {
     for (const [id, info] of Object.entries(body[key] || {})) if (validPixivId(id)) works.set(id, { id, type, info });
   }
   return { works, complete: groups.length === 2 };
+}
+export function pixivSeries(body, userId) {
+  const rows = Array.isArray(body?.mangaSeries) ? body.mangaSeries : [];
+  const found = new Map();
+  for (const row of rows) {
+    if (!record(row) || !validPixivId(String(row.id)) || String(row.userId) !== userId) continue;
+    const id = String(row.id), title = pixivText(row.title);
+    if (!title) continue;
+    const sensitive = body.shouldShowSensitiveNotice === true || Number(row.xRestrict) > 0 || Number(row.coverImageSl) >= 4;
+    found.set(id, { id, title, thumbnail: sensitive ? null : pixivImageSource(row.url), chapters: count(row.total), sensitive,
+      updated: typeof row.updateDate === "string" ? row.updateDate : null });
+  }
+  return [...found.values()].sort((a,b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0) || Number(b.id) - Number(a.id));
 }
 function mergeWorks(target, incoming) {
   for (const [id, entry] of incoming) {
@@ -129,7 +142,7 @@ async function optionalRead(url, fetcher, deadline, ms = 3000) {
 const bodyOf = result => result?.status === 200 && result.data?.error === false ? result.data.body : null;
 export async function getPixivUser(id, seed, fetcher = fetch, options = {}) {
   if (!validPixivId(id)) return { state: "not-found", user: null };
-  const tab = ["all", "illustrations", "manga"].includes(options.tab) ? options.tab : "all";
+  const tab = ["all", "illustrations", "manga", "series"].includes(options.tab) ? options.tab : "all";
   const page = Number.isSafeInteger(options.page) && options.page >= 1 && options.page <= 99999 ? options.page : 1;
   const deadline = AbortSignal.timeout(14000);
   const base = `https://www.pixiv.net/ajax/user/${id}`;
@@ -140,14 +153,23 @@ export async function getPixivUser(id, seed, fetcher = fetch, options = {}) {
   if (profile.status === 404) return { state: "not-found", user: null };
   const body = bodyOf(profile);
   const identity = record(body) && String(body.userId) === id && pixivText(body.name) ? body : null;
-  const all = artworkMap(bodyOf(listing));
+  const listingBody = bodyOf(listing);
+  const all = artworkMap(listingBody);
   const works = all?.works || new Map();
-  let limited = !all?.complete;
+  let sensitiveNotice = listingBody?.shouldShowSensitiveNotice === true || identity?.shouldShowSensitiveNotice === true;
+  let series = pixivSeries(listingBody, id);
+  let limited = !all?.complete || sensitiveNotice;
   if (!works.size || limited || (validPixivId(seed) && !works.has(seed))) {
     // All/top are independent public endpoints. A missing category or a
     // partial response must not erase the other valid category.
     const top = await optionalRead(`${base}/profile/top?lang=en`, fetcher, deadline, 4000);
-    const topWorks = artworkMap(bodyOf(top));
+    const topBody = bodyOf(top);
+    const topWorks = artworkMap(topBody);
+    sensitiveNotice ||= topBody?.shouldShowSensitiveNotice === true;
+    const mergedSeries = new Map(series.map(item => [item.id, item]));
+    for (const item of pixivSeries(topBody, id)) if (!mergedSeries.has(item.id)) mergedSeries.set(item.id, item);
+    series = [...mergedSeries.values()].sort((a,b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0) || Number(b.id) - Number(a.id));
+    if (sensitiveNotice) limited = true;
     if (topWorks?.works.size) {
       const previous = works.size;
       mergeWorks(works, topWorks.works);
@@ -178,11 +200,13 @@ export async function getPixivUser(id, seed, fetcher = fetch, options = {}) {
   }
   if (!identity && !source) return { state: "unavailable", user: null };
   const entries = [...works.values()].sort((a,b) => Number(b.id) - Number(a.id));
+  if (sensitiveNotice) series = series.map(item => ({ ...item, sensitive: true, thumbnail: null }));
   const filtered = entries.filter(entry => tab === "all" || entry.type === tab);
-  const total = filtered.length;
+  const total = tab === "series" ? series.length : filtered.length;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
-  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const visible = tab === "series" ? [] : filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const visibleSeries = tab === "series" ? series.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) : [];
   const missing = visible.filter(entry => !entry.seed && !workCard(entry.id, entry.type, entry.info, id).details);
   let details = {};
   if (missing.length) {
@@ -207,8 +231,8 @@ export async function getPixivUser(id, seed, fetcher = fetch, options = {}) {
     avatar: identity ? pixivImageSource(identity.imageBig || identity.image) : source.avatar,
     banner: identity ? pixivImageSource(identity.background?.url || identity.backgroundUrl || identity.backgroundImageUrl) : null,
     following: count(identity?.following), followers: count(identity?.followers ?? identity?.followerCount),
-    links, artworks: visible.map(entry => entry.id), cards, limited: limited || !identity,
+    links, artworks: visible.map(entry => entry.id), cards, series: visibleSeries, sensitiveNotice, limited: limited || !identity,
     detailsLimited: cards.some(card => !card.details), tab, page: currentPage, pageCount,
-    counts: { all: entries.length, illustrations: entries.filter(entry => entry.type === "illustrations").length, manga: entries.filter(entry => entry.type === "manga").length }
+    counts: { all: entries.length, illustrations: entries.filter(entry => entry.type === "illustrations").length, manga: entries.filter(entry => entry.type === "manga").length, series: series.length }
   } };
 }

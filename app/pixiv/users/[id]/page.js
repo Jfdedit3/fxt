@@ -10,7 +10,7 @@ import ShareButton from "../../../ShareButton";
 
 export const maxDuration = 25;
 const load = cache((id, seed, tab, page) => getPixivUser(id, seed, undefined, { tab, page }));
-const tabs = [["all", "All artworks"], ["illustrations", "Illustrations"], ["manga", "Manga"]];
+const tabs = [["all", "All artworks"], ["illustrations", "Illustrations"], ["manga", "Manga"], ["series", "Series"]];
 
 export async function generateMetadata({ params, searchParams }) {
   const { id } = await params, search = await searchParams, options = pixivProfileOptions(search);
@@ -31,6 +31,18 @@ function ArtworkCard({ card }) {
       </div>
       <div className="pixivWorkTitle"><strong>{title}</strong><small><T>{card.type === "manga" ? "Manga" : "Artwork"}</T> · #{card.id}</small></div>
     </Link>
+  </article>;
+}
+
+function SeriesCard({ card, userId }) {
+  return <article className="channelEntry pixivWork pixivSeriesCard">
+    <a href={`https://www.pixiv.net/user/${userId}/series/${card.id}`} target="_blank" rel="noreferrer">
+      <div className="pixivWorkImage">
+        {card.thumbnail ? <img src={pixivProxyUrl(card.thumbnail)} alt="" loading="lazy" decoding="async" /> : <div className="pixivWorkPlaceholder"><T>{card.sensitive ? "Sensitive cover" : "Cover unavailable"}</T></div>}
+        {card.chapters !== null && <span className="pixivWorkBadge"><LocalNumber value={card.chapters} /> <T>Chapters</T></span>}
+      </div>
+      <div className="pixivWorkTitle"><strong title={card.title}>{card.title}</strong><small><T>View series on Pixiv ↗</T></small></div>
+    </a>
   </article>;
 }
 
@@ -55,16 +67,16 @@ export default async function Profile({ params, searchParams }) {
         <h1>{user.name}</h1><p className="profileHandle">Pixiv ID · {id}</p>
         {user.bio && <p className="profileBio">{user.bio}</p>}
         {user.links.length > 0 && <div className="pixivSocials">{user.links.map(link => <a key={link.url} href={link.url} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</div>}
-        <dl className="profileStats">{[["followers","Followers"],["following","Following"]].filter(([key]) => user[key] !== null).map(([key,label]) => <div key={key}><dd><LocalNumber value={user[key]} /></dd><dt><T>{label}</T></dt></div>)}{!user.limited && <div><dd><LocalNumber value={user.counts.all} /></dd><dt><T>Artworks</T></dt></div>}</dl>
-        {user.limited && <p className="detailMeta"><T>Partial portfolio: only artworks returned by public sources are listed.</T> · <LocalNumber value={user.counts.all} /> <T>Artworks</T></p>}
+        <dl className="profileStats">{[["followers","Followers"],["following","Following"]].filter(([key]) => user[key] !== null).map(([key,label]) => <div key={key}><dd><LocalNumber value={user[key]} /></dd><dt><T>{label}</T></dt></div>)}{!user.limited && <div><dd><LocalNumber value={user.counts.all} /></dd><dt><T>Artworks</T></dt></div>}{user.counts.series > 0 && <div><dd><LocalNumber value={user.counts.series} /></dd><dt><T>Series</T></dt></div>}</dl>
+        {user.sensitiveNotice ? <aside className="pixivRestriction" role="status"><strong><T>Some artworks are hidden by Pixiv</T></strong><p><T>Some works require signing in and meeting Pixiv’s viewing requirements.</T></p><a href={original} target="_blank" rel="noreferrer"><T>View on Pixiv ↗</T></a>{user.counts.series > 0 && <Link href={pixivProfilePath(id, seed, { tab: "series" })} prefetch={false}><T>Browse available series →</T></Link>}</aside> : user.limited && <p className="detailMeta"><T>Partial portfolio: only artworks returned by public sources are listed.</T>{user.counts.all > 0 && <> · <LocalNumber value={user.counts.all} /> <T>Artworks</T></>}</p>}
         <div className="postActions"><CopyLinkButton url={url} /><ShareButton url={url} title={user.name} /></div>
       </div>
-      <nav className="profileTabs" aria-label="Artwork categories">{tabs.map(([tab,label]) => <Link key={tab} href={pixivProfilePath(id, seed, { tab })} prefetch={false} aria-current={tab === user.tab ? "page" : undefined}><T>{label}</T>{!user.limited && <span className="pixivTabCount"> · <LocalNumber value={user.counts[tab]} /></span>}</Link>)}</nav>
+      <nav className="profileTabs" aria-label="Artwork categories">{tabs.map(([tab,label]) => <Link key={tab} href={pixivProfilePath(id, seed, { tab })} prefetch={false} aria-current={tab === user.tab ? "page" : undefined}><T>{label}</T>{(!user.limited || tab === "series" && user.counts.series > 0) && <span className="pixivTabCount"> · <LocalNumber value={user.counts[tab]} /></span>}</Link>)}</nav>
     </section>
     <section className="pixivWorks" aria-label="Artworks">
       <div className="pixivWorksHeader"><h2><T>{tabs.find(([tab]) => tab === user.tab)[1]}</T></h2>{user.pageCount > 1 && <span><T>Page</T> {user.page} / {user.pageCount}</span>}</div>
       {user.detailsLimited && <p className="detailMeta"><T>Some artwork previews could not be loaded.</T></p>}
-      {user.cards.length > 0 ? <div className="pixivGrid">{user.cards.map(card => <ArtworkCard key={card.id} card={card} />)}</div> : <div className="profileEmpty"><h2><T>{user.limited ? "Artworks temporarily unavailable" : "No artworks to show"}</T></h2><p><T>{user.limited ? "The artwork list could not be retrieved from Pixiv." : "No public artworks were returned for this category."}</T></p><a href={original} target="_blank" rel="noreferrer"><T>View on Pixiv ↗</T></a></div>}
+      {user.tab === "series" ? (user.series.length > 0 ? <div className="pixivGrid pixivSeriesGrid">{user.series.map(card => <SeriesCard key={card.id} card={card} userId={id} />)}</div> : <div className="profileEmpty"><h2><T>No public series returned</T></h2><a href={original} target="_blank" rel="noreferrer"><T>View on Pixiv ↗</T></a></div>) : user.cards.length > 0 ? <div className="pixivGrid">{user.cards.map(card => <ArtworkCard key={card.id} card={card} />)}</div> : <div className="profileEmpty"><h2><T>{user.sensitiveNotice ? "No artworks visible in this category" : user.limited ? "Artworks temporarily unavailable" : "No artworks to show"}</T></h2><p><T>{user.sensitiveNotice ? "This does not mean the artist has no artworks." : user.limited ? "The artwork list could not be retrieved from Pixiv." : "No public artworks were returned for this category."}</T></p><a href={original} target="_blank" rel="noreferrer"><T>View on Pixiv ↗</T></a></div>}
       <nav className="profilePagination" aria-label="Artwork pages">{user.page > 1 && <Link href={pixivProfilePath(id, seed, { tab: user.tab, page: user.page - 1 })} prefetch={false}><T>← Previous page</T></Link>}{user.page < user.pageCount && <Link href={pixivProfilePath(id, seed, { tab: user.tab, page: user.page + 1 })} prefetch={false}><T>Next page →</T></Link>}</nav>
     </section>
     <p className="privacyNote"><T>Public artworks provided by Pixiv. Availability depends on the source.</T></p>

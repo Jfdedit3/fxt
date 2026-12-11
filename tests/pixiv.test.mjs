@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizePixivUrl, pixivImageSource } from "../app/pixiv-url.mjs";
-import { pixivText, parsePixivArtwork, parsePhixivArtwork, getPixivArtwork, getPixivUser, phixivStatusId } from "../app/pixiv-data.mjs";
+import { pixivText, parsePixivArtwork, parsePhixivArtwork, getPixivArtwork, getPixivUser, phixivStatusId, pixivProfileOptions, pixivProfilePath } from "../app/pixiv-data.mjs";
 import { pixivComponent, pixivPanels } from "../app/pixiv-preview.mjs";
 import { servePixivImage } from "../app/pixiv-images.mjs";
 const id = "109546448";
@@ -110,4 +110,34 @@ test("one missing category cannot discard valid Pixiv artwork IDs", async () => 
   })).user;
   assert.equal(user.limited, true);
   assert.deepEqual(user.artworks, ["1235", "1234"]);
+});
+
+test("filtered Pixiv catalogues expose public series metadata without reporting a complete empty portfolio", async () => {
+  const userId = "69634878";
+  const cover = "https://i.pximg.net/c/782x410_80_a2_g5/illust-series-cover-original/img/2026/01/01/01/01/01/cover.png";
+  const fetcher = async url => {
+    if (url.includes("/profile/all")) return Response.json({ error: false, body: { illusts: [], manga: [], shouldShowSensitiveNotice: true, mangaSeries: [{ id: "123", userId, title: "Series A", total: 3, url: cover }, { id: "124", userId, title: "Series B", total: 5, url: null }, { id: "125", userId: "999", title: "Foreign series" }] } });
+    if (url.includes("/profile/top")) return Response.json({ error: false, body: { illusts: [], manga: [] } });
+    return Response.json({ error: false, body: { userId, name: "Artist" } });
+  };
+  const profile = (await getPixivUser(userId, undefined, fetcher)).user;
+  assert.equal(profile.limited, true); assert.equal(profile.sensitiveNotice, true); assert.equal(profile.counts.series, 2); assert.equal(profile.cards.length, 0);
+  const series = (await getPixivUser(userId, undefined, fetcher, { tab: "series" })).user;
+  assert.deepEqual(series.series.map(x => x.chapters), [5, 3]);
+  assert.ok(series.series.every(x => x.thumbnail === null));
+  assert.equal(pixivProfileOptions({ tab: "series" }).tab, "series");
+  assert.equal(pixivProfilePath(userId, undefined, { tab: "series" }), "/pixiv/users/69634878?tab=series");
+});
+test("public safe series covers coexist with normal artworks", async () => {
+  const userId = "69634878";
+  const cover = "https://i.pximg.net/c/782x410_80_a2_g5/illust-series-cover-original/img/2026/01/01/01/01/01/cover.png";
+  const fetcher = async url => {
+    if (url.includes("/profile/all")) return Response.json({ error: false, body: { illusts: { "1234": null }, manga: [], mangaSeries: [{ id: "123", userId, title: "Series A", total: 3, url: cover, coverImageSl: 2 }] } });
+    if (url.includes("/profile/illusts")) return Response.json({ error: false, body: { works: { "1234": { id: "1234", userId, title: "Work", url: image(0) } } } });
+    return Response.json({ error: false, body: { userId, name: "Artist" } });
+  };
+  const profile = (await getPixivUser(userId, undefined, fetcher)).user;
+  assert.equal(profile.cards.length, 1); assert.equal(profile.limited, false);
+  const series = (await getPixivUser(userId, undefined, fetcher, { tab: "series" })).user;
+  assert.equal(series.series[0].thumbnail, cover);
 });
