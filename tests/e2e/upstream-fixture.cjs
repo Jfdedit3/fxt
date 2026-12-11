@@ -62,6 +62,13 @@ globalThis.fetch = async function(input, options) {
   if (url.pathname === `/2/status/${fourVideos.id}`) return Response.json({ status: fourVideos });
   if (url.pathname.includes("TransientUser") || url.pathname.endsWith("/status/999999999999")) return new Response(null, { status: 503 });
   if (url.pathname === "/2/status/999999999999") return new Response(null, { status: 503 });
+  const mediaOnlyAuthor = { screen_name: "MediaOnly", name: "Media only", id: "888777" };
+  if (url.pathname === "/2/profile/MediaOnly") return Response.json({ user: mediaOnlyAuthor });
+  if (/^\/2\/profile\/(?:MediaOnly|id:888777)\/statuses$/.test(url.pathname)) return new Response(null, { status: 500 });
+  if (url.pathname === "/2/profile/MediaOnly/media") {
+    const older = url.searchParams.has("cursor");
+    return Response.json({ code: 200, results: [{ ...photo, id: older ? "88877702" : "88877701", author: mediaOnlyAuthor, text: older ? "Older media fixture" : "Media fallback fixture" }], cursor: older ? {} : { bottom: "mediaNext==" } });
+  }
   if (url.pathname === "/2/profile/jack") return Response.json({ user: { screen_name: "jack", name: "Jack" } });
   if (url.pathname === "/2/status/42424242") return Response.json({ status: { id: "42424242", text: "Public fallback post", author: { screen_name: "ProfileFallback", name: "Fallback profile", id: "987654321" } } });
   if (url.pathname === "/2/profile/id:123456") return Response.json({ user: author });

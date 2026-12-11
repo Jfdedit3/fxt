@@ -93,3 +93,29 @@ test("profile and feed recover from numeric-id timeline and preserve pagination"
   assert.equal(timeline.nextCursor, "next==");
   assert.equal((await getTimeline("alice", { userId: "123" }, async () => new Response(null, { status: 404 }))).state, "unavailable");
 });
+
+test("a broken posts endpoint falls back to media with its own pagination", async () => {
+  const calls = [];
+  const fetcher = async url => {
+    calls.push(url);
+    return new URL(url).pathname.endsWith("/media") ? Response.json({ code: 200, results: [post("42")], cursor: { bottom: "mediaNext==" } }) : new Response(null, { status: 500 });
+  };
+  const timeline = await getTimeline("alice", { userId: "123" }, fetcher);
+  assert.equal(timeline.state, "ready");
+  assert.equal(timeline.sourceTab, "media");
+  assert.equal(timeline.posts[0].id, "42");
+  assert.equal(timeline.nextCursor, "mediaNext==");
+  assert.ok(calls.some(url => url.includes("/id:123/statuses")));
+  calls.length = 0;
+  assert.equal((await getTimeline("alice", { tab: "replies" }, fetcher)).state, "unavailable");
+  assert.equal((await getTimeline("alice", { cursor: "postsNext==" }, fetcher)).state, "unavailable");
+  assert.ok(calls.every(url => !new URL(url).pathname.endsWith("/media")));
+});
+
+test("profile identity can be recovered from media when profile and posts fail", async () => {
+  const result = await getProfile("alice", async url => new URL(url).pathname.endsWith("/media") ?
+    Response.json({ code: 200, results: [post("42")] }) : new Response(null, { status: 500 }));
+  assert.equal(result.state, "ready");
+  assert.equal(result.user.screen_name, "alice");
+  assert.equal(result.partial, true);
+});

@@ -56,6 +56,15 @@ test("a vxTwitter outage combined with FxTwitter 404 returns 503", async ({ page
   await expect(page.getByRole("heading", { name: "Temporarily unavailable" })).toBeVisible();
 });
 
+test("media fallback displays posts and keeps media pagination separate", async ({ page }) => {
+  await page.goto("/MediaOnly");
+  await expect(page.getByRole("heading", { name: "Showing media posts instead" })).toBeVisible();
+  await expect(page.locator(".feedText")).toContainText("Media fallback fixture");
+  await page.getByRole("link", { name: "Load older posts" }).click();
+  await expect(page).toHaveURL(/tab=media/);
+  await expect(page.locator(".feedText")).toContainText("Older media fixture");
+});
+
 test("missing posts and profiles have real 404 responses", async ({ page }) => {
   const post = await page.goto("/HoldingNuts_3D/status/1");
   expect(post.status()).toBe(404);

@@ -71,13 +71,14 @@ export async function getProfile(username, fetcher = fetch, userId, postId) {
 
   // Profile endpoints can all return 404 even while a public status still works.
   // Fetch the referenced post server-side; never accept author data supplied by the URL.
-  const [timeline, source] = await Promise.all([
+  const [timeline, media, source] = await Promise.all([
     fetchTimeline(username, { userId }, fetcher),
+    fetchTimeline(username, { userId, tab: "media" }, fetcher),
     validId(postId) ? getPostResult(username, postId, fetcher) : null
   ]);
-  states.push(...timeline.states);
+  states.push(...timeline.states, ...media.states);
   if (source) states.push(source.state);
-  const fromTimeline = timelinePosts(timeline.result.data)
+  const fromTimeline = [...timelinePosts(timeline.result.data), ...timelinePosts(media.result.data)]
     .map(post => matchingAuthor(post.author, username, userId)).find(Boolean);
   if (fromTimeline) return { state: "ready", user: fromTimeline, partial: true };
   const fromPost = source?.state === "ready" && matchingAuthor(source.post?.author, username, userId);
@@ -117,7 +118,7 @@ async function fetchTimeline(username, options, fetcher) {
   return { result, states };
 }
 
-export async function getTimeline(username, options = {}, fetcher = fetch) {
+async function readTimeline(username, options, fetcher) {
   const { result } = await fetchTimeline(username, options, fetcher);
   // A 404 here can mean an empty timeline, rather than a missing account.
   if (result.state === "not-found") return { state: "empty", posts: [], nextCursor: null };
@@ -128,4 +129,13 @@ export async function getTimeline(username, options = {}, fetcher = fetch) {
     state: posts.length ? "ready" : result.data.results.length ? "unavailable" : "empty", posts,
     nextCursor: posts.length && validCursor(bottom) && bottom !== options.cursor ? bottom : null
   };
+}
+
+// The media endpoint has its own cursor space. Only fall back on the first
+// page of Posts, and send subsequent pagination to the Media tab.
+export async function getTimeline(username, options = {}, fetcher = fetch) {
+  const timeline = await readTimeline(username, options, fetcher);
+  if (timeline.state !== "unavailable" || profileOptions(options).tab !== "posts" || profileOptions(options).cursor) return timeline;
+  const media = await readTimeline(username, { ...options, tab: "media", cursor: null }, fetcher);
+  return media.state === "ready" ? { ...media, sourceTab: "media" } : timeline;
 }
