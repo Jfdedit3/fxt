@@ -57,3 +57,39 @@ test("timeline pagination stops on repeated cursors and distinguishes empty from
   assert.equal((await getTimeline("alice", {}, async () => Response.json({ error: "upstream error" }))).state, "unavailable");
   assert.equal((await getTimeline("alice", {}, async () => new Response(null, { status: 204 }))).state, "empty");
 });
+
+test("profile recovers a matching author from a public source post when every profile endpoint returns 404", async () => {
+  const seen = [];
+  const fetcher = async url => {
+    seen.push(url);
+    if (url.endsWith("/2/status/42")) return Response.json({ status: { ...post("42"), author: { screen_name: "alice", id: "123", name: "Alice" } } });
+    return new Response(null, { status: 404 });
+  };
+  const result = await getProfile("alice", fetcher, "123", "42");
+  assert.equal(result.state, "ready");
+  assert.equal(result.partial, true);
+  assert.equal(result.user.id, "123");
+  assert.ok(seen.some(url => url.includes("/2/profile/id:123/statuses")));
+  assert.equal(profilePageUrl("alice", { userId: "123", postId: "42", tab: "media" }), "/alice?tab=media&user_id=123&post_id=42");
+  assert.deepEqual(profileOptions({ user_id: ["123"], post_id: "bad" }), { tab: "posts", cursor: null });
+});
+
+test("profile fallback refuses a post by a different author or mismatched account id", async () => {
+  for (const author of [{ screen_name: "bob", id: "123" }, { screen_name: "alice", id: "456" }]) {
+    const result = await getProfile("alice", async url => url.endsWith("/2/status/42") ? Response.json({ status: { id: "42", author } }) : new Response(null, { status: 404 }), "123", "42");
+    assert.equal(result.state, "unavailable");
+    assert.equal(result.user, null);
+  }
+  assert.equal((await getProfile("alice", async () => new Response(null, { status: 404 }), "123")).state, "unavailable");
+});
+
+test("profile and feed recover from numeric-id timeline and preserve pagination", async () => {
+  const fetcher = async url => url.includes("/2/profile/id:123/statuses") ? Response.json({ results: [{ ...post("42"), author: { screen_name: "alice", id: "123" } }], cursor: { bottom: "next==" } }) : new Response(null, { status: 404 });
+  const result = await getProfile("alice", fetcher, "123");
+  assert.equal(result.state, "ready");
+  assert.equal(result.user.id, "123");
+  const timeline = await getTimeline("alice", { userId: "123" }, fetcher);
+  assert.equal(timeline.state, "ready");
+  assert.equal(timeline.nextCursor, "next==");
+  assert.equal((await getTimeline("alice", { userId: "123" }, async () => new Response(null, { status: 404 }))).state, "unavailable");
+});

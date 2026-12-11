@@ -31,6 +31,18 @@ test("anonymous X links open a post and avatars return to the profile", async ({
   await expect(page.locator(".profileHandle")).toHaveText("@HoldingNuts_3D");
 });
 
+test("public post links recover profiles when all profile and feed endpoints fail", async ({ page }) => {
+  await page.goto("/ProfileFallback/status/42424242");
+  await expect(page.locator(".postCard .avatarLink")).toHaveAttribute("href", "/ProfileFallback?user_id=987654321&post_id=42424242");
+  await page.locator(".postCard .avatarLink").click();
+  await expect(page.locator(".profileHandle")).toHaveText("@ProfileFallback");
+  await expect(page.getByText("Profile recovered from public posts. Some account details may be missing.")).toBeVisible();
+  await expect(page.getByText("Posts temporarily unavailable")).toBeVisible();
+  await page.getByRole("link", { name: "Media", exact: true }).click();
+  await expect(page.locator(".profileHandle")).toHaveText("@ProfileFallback");
+  await expect(page).toHaveURL(/post_id=42424242/);
+});
+
 test("missing posts and profiles have real 404 responses", async ({ page }) => {
   const post = await page.goto("/HoldingNuts_3D/status/1");
   expect(post.status()).toBe(404);
@@ -268,7 +280,7 @@ test("mobile gallery supports swiping, zooming and a graceful fullscreen fallbac
 
 test("service status checks public sample parsing and exposes a readable dashboard", async ({ page, request }) => {
   const response = await request.get("/api/health"); expect(response.status()).toBe(200);
-  const health = await response.json(); expect(health.status).toBe("operational"); expect(health.checks).toHaveLength(5);
+  const health = await response.json(); expect(health.status).toBe("operational"); expect(health.checks).toHaveLength(6);
   await page.goto("/status");
   await expect(page.getByText("All checks passed", { exact: true })).toBeVisible();
   await page.locator("#site-language").selectOption("fr");

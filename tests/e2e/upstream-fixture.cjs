@@ -55,6 +55,8 @@ globalThis.fetch = async function(input, options) {
   if (url.pathname === `/2/status/${fourVideos.id}`) return Response.json({ status: fourVideos });
   if (url.pathname.includes("TransientUser") || url.pathname.endsWith("/status/999999999999")) return new Response(null, { status: 503 });
   if (url.pathname === "/2/status/999999999999") return new Response(null, { status: 503 });
+  if (url.pathname === "/2/profile/jack") return Response.json({ user: { screen_name: "jack", name: "Jack" } });
+  if (url.pathname === "/2/status/42424242") return Response.json({ status: { id: "42424242", text: "Public fallback post", author: { screen_name: "ProfileFallback", name: "Fallback profile", id: "987654321" } } });
   if (url.pathname === "/2/profile/id:123456") return Response.json({ user: author });
   if (url.pathname === "/2/profile/HoldingNuts_3D" || url.pathname === "/HoldingNuts_3D") return new Response(null, { status: 404 });
   if (url.pathname.startsWith("/2/profile/HoldingNuts_3D/")) {

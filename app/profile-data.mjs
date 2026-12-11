@@ -1,6 +1,7 @@
 import { localPostUrl, profilePath } from "./post-info.mjs";
 
 import { fetchApi } from "./upstream.mjs";
+import { getPostResult } from "./post-data.mjs";
 import { normalizeAuthor, normalizePost } from "./post-schema.mjs";
 
 const API_BASE = "https://api.fxtwitter.com";
@@ -10,11 +11,14 @@ export function validCursor(cursor) {
   return typeof cursor === "string" && cursor.length > 0 && cursor.length <= 2048 && /^[a-zA-Z0-9_+=/-]+$/.test(cursor);
 }
 
+const validId = value => typeof value === "string" && /^\d{1,30}$/.test(value);
+
 export function profileOptions(query = {}) {
   return {
     tab: PROFILE_TABS.includes(query.tab) ? query.tab : "posts",
     cursor: validCursor(query.cursor) ? query.cursor : null,
-    ...(/^\d{1,30}$/.test(String(query.user_id || query.userId || "")) ? { userId: String(query.user_id || query.userId) } : {})
+    ...(validId(query.user_id || query.userId) ? { userId: query.user_id || query.userId } : {}),
+    ...(validId(query.post_id || query.postId) ? { postId: query.post_id || query.postId } : {})
   };
 }
 
@@ -31,33 +35,56 @@ export function timelineUrl(username, options = {}) {
 export function profilePageUrl(username, options = {}) {
   const path = profilePath(username);
   if (!path) return null;
-  const { tab, cursor, userId } = profileOptions(options);
+  const { tab, cursor, userId, postId } = profileOptions(options);
   const query = new URLSearchParams();
   if (tab !== "posts") query.set("tab", tab);
   if (cursor) query.set("cursor", cursor);
   if (userId) query.set("user_id", userId);
+  if (postId) query.set("post_id", postId);
   return query.size ? `${path}?${query}` : path;
 }
 
-export async function getProfile(username, fetcher = fetch, userId) {
+// Never trust the query string as proof of the profile's identity.
+function matchingAuthor(value, username, userId) {
+  const author = normalizeAuthor(value);
+  if (!author || author.screen_name.toLowerCase() !== username.toLowerCase()) return null;
+  if (validId(userId) && author.id != null && String(author.id) !== userId) return null;
+  return author;
+}
+
+export async function getProfile(username, fetcher = fetch, userId, postId) {
   if (!profilePath(username)) return { state: "not-found", user: null };
   const states = [];
-  const endpoints = [`${API_BASE}/2/profile/${username}`];
-  if (/^\d{1,30}$/.test(String(userId || ""))) endpoints.push(`${API_BASE}/2/profile/id:${userId}`);
-  endpoints.push(`${API_BASE}/${username}`);
-  for (const endpoint of endpoints) {
+  const readProfile = async endpoint => {
     const result = await fetchApi(endpoint, fetcher);
-    states.push(result.state);
-    const user = normalizeAuthor(result.data?.user);
-    if (result.state === "ready" && user?.screen_name.toLowerCase() === username.toLowerCase()) return { state: "ready", user };
-    if (result.state === "ready") states[states.length - 1] = "unavailable";
-  }
-  // A profile 404 can be transient. Public posts also carry the full author.
-  const timeline = await fetchApi(timelineUrl(username), fetcher);
-  states.push(timeline.state);
-  const author = timelinePosts(timeline.data).map(post => post.author).find(user => user.screen_name.toLowerCase() === username.toLowerCase());
-  if (author) return { state: "ready", user: author };
-  return { state: states.every(state => state === "not-found") ? "not-found" : "unavailable", user: null };
+    const user = [result.data?.user, result.data?.data?.user, result.data?.data, result.data]
+      .map(value => matchingAuthor(value, username, userId)).find(Boolean);
+    states.push(result.state === "ready" && !user ? "unavailable" : result.state);
+    return result.state === "ready" && user ? { state: "ready", user } : null;
+  };
+  const primary = await readProfile(`${API_BASE}/2/profile/${username}`);
+  if (primary) return primary;
+  const endpoints = [`${API_BASE}/${username}`];
+  if (validId(userId)) endpoints.unshift(`${API_BASE}/2/profile/id:${userId}`);
+  const secondary = (await Promise.all(endpoints.map(readProfile))).find(Boolean);
+  if (secondary) return secondary;
+
+  // Profile endpoints can all return 404 even while a public status still works.
+  // Fetch the referenced post server-side; never accept author data supplied by the URL.
+  const [timeline, source] = await Promise.all([
+    fetchTimeline(username, { userId }, fetcher),
+    validId(postId) ? getPostResult(username, postId, fetcher) : null
+  ]);
+  states.push(...timeline.states);
+  if (source) states.push(source.state);
+  const fromTimeline = timelinePosts(timeline.result.data)
+    .map(post => matchingAuthor(post.author, username, userId)).find(Boolean);
+  if (fromTimeline) return { state: "ready", user: fromTimeline, partial: true };
+  const fromPost = source?.state === "ready" && matchingAuthor(source.post?.author, username, userId);
+  if (fromPost) return { state: "ready", user: fromPost, partial: true };
+  // An ID or a source post is a hint, not proof of existence. Prefer a retryable
+  // error for these ambiguous failures instead of claiming the profile is gone.
+  return { state: !validId(userId) && !validId(postId) && states.every(state => state === "not-found") ? "not-found" : "unavailable", user: null };
 }
 
 export function timelinePosts(data) {
@@ -73,15 +100,25 @@ export function timelinePosts(data) {
     });
 }
 
-export async function getTimeline(username, options = {}, fetcher = fetch) {
+async function fetchTimeline(username, options, fetcher) {
   const url = timelineUrl(username, options);
-  if (!url) return { state: "unavailable", posts: [], nextCursor: null };
-  let result = await fetchApi(url, fetcher);
-  if ((result.state !== "ready" || !Array.isArray(result.data?.results)) && /^\d{1,30}$/.test(String(options.userId || ""))) {
+  if (!url) return { result: { state: "unavailable", data: null }, states: ["unavailable"] };
+  const primary = await fetchApi(url, fetcher);
+  const states = [primary.state];
+  let result = primary;
+  const valid = value => value.state === "ready" && Array.isArray(value.data?.results);
+  if (!valid(primary) && validId(options.userId)) {
     const fallback = new URL(url);
     fallback.pathname = fallback.pathname.replace(`/profile/${username}/`, `/profile/id:${options.userId}/`);
-    result = await fetchApi(fallback.href, fetcher);
+    const alternate = await fetchApi(fallback.href, fetcher);
+    states.push(alternate.state);
+    result = valid(alternate) ? alternate : { state: "unavailable", data: null };
   }
+  return { result, states };
+}
+
+export async function getTimeline(username, options = {}, fetcher = fetch) {
+  const { result } = await fetchTimeline(username, options, fetcher);
   // A 404 here can mean an empty timeline, rather than a missing account.
   if (result.state === "not-found") return { state: "empty", posts: [], nextCursor: null };
   if (result.state !== "ready" || !Array.isArray(result.data?.results)) return { state: "unavailable", posts: [], nextCursor: null };

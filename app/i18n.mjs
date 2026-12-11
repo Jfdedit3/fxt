@@ -39,6 +39,8 @@ export const fr = {
   "Service status": "État des services",
   "These sample checks detect source failures and changes. They do not guarantee every link is available.": "Ces vérifications détectent les pannes et changements des sources sur des exemples publics. Elles ne garantissent pas la disponibilité de chaque lien.",
   "Checking…": "Vérification…",
+  "X profiles": "Profils X",
+  "Profile recovered from public posts. Some account details may be missing.": "Profil récupéré depuis des publications publiques. Certaines informations du compte peuvent manquer.",
   "Status check unavailable. Try again later.": "Vérification indisponible. Réessayez plus tard.",
   "All checks passed": "Toutes les vérifications sont réussies",
   "Some checks failed": "Certaines vérifications ont échoué",

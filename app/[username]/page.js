@@ -8,13 +8,13 @@ import FeedPost from "./FeedPost";
 
 export const maxDuration = 60;
 
-const loadProfile = cache((username, userId) => getProfile(username, undefined, userId));
+const loadProfile = cache((username, userId, postId) => getProfile(username, undefined, userId, postId));
 
 export async function generateMetadata({ params, searchParams }) {
   const { username } = await params;
   if (!profilePath(username)) return { title: "Invalid profile | Fxt", robots: { index: false, follow: false } };
   const options = profileOptions(await searchParams);
-  const { user } = await loadProfile(username, options.userId);
+  const { user } = await loadProfile(username, options.userId, options.postId);
   if (!user) return { title: `@${username} | Fxt`, robots: { index: false, follow: false } };
   const title = `${textValue(user.name) || username} (@${user.screen_name}) | Fxt`;
   const description = (textValue(user.description) || `View @${user.screen_name}'s profile and public posts on Fxt.`).slice(0, 300);
@@ -30,16 +30,17 @@ export default async function ProfilePage({ params, searchParams }) {
   const { username } = await params;
   if (!profilePath(username)) notFound();
   const options = profileOptions(await searchParams);
-  const { state, user } = await loadProfile(username, options.userId);
+  const { state, user, partial } = await loadProfile(username, options.userId, options.postId);
   if (state === "not-found") notFound();
   if (!user) redirect(`/unavailable?return=${encodeURIComponent(profilePageUrl(username, options))}`);
 
+  const navigation = { userId: user.id, postId: options.postId };
   const timeline = user.protected ? { state: "protected", posts: [], nextCursor: null } : await getTimeline(user.screen_name, { ...options, userId: user.id });
   const name = textValue(user.name) || user.screen_name;
   const banner = safeExternalUrl(user.banner_url);
   const avatar = profileAvatarUrl(user.avatar_url);
   const website = safeExternalUrl(typeof user.website === "object" ? user.website?.url : user.website);
-  const joined = new Date(user.joined);
+  const joined = new Date(user.joined || NaN);
   const verified = user.verification?.verified === true || user.verified === true;
   const stats = [["following", "Following"], ["followers", "Followers"], ["statuses", "Posts"], ["media_count", "Media"]].filter(([key]) => countValue(user[key]) !== null);
   const tabs = [["posts", "Posts"], ["replies", "Posts & replies"], ["media", "Media"]];
@@ -63,16 +64,17 @@ export default async function ProfilePage({ params, searchParams }) {
         </ul>
         <dl className="profileStats">{stats.map(([key, label]) => <div key={key}><dd>{formatCount(user[key])}</dd><dt><T>{label}</T></dt></div>)}</dl>
       </div>
-      <nav className="profileTabs" aria-label="Profile feeds">{tabs.map(([tab, label]) => <Link key={tab} href={profilePageUrl(user.screen_name, { tab, userId: options.userId })} prefetch={false} aria-current={options.tab === tab ? "page" : undefined}><T>{label}</T></Link>)}</nav>
+      <nav className="profileTabs" aria-label="Profile feeds">{tabs.map(([tab, label]) => <Link key={tab} href={profilePageUrl(user.screen_name, { tab, ...navigation })} prefetch={false} aria-current={options.tab === tab ? "page" : undefined}><T>{label}</T></Link>)}</nav>
     </section>
+    {partial && <div className="profileEmpty" role="status"><p><T>Profile recovered from public posts. Some account details may be missing.</T></p></div>}
     <section className="profileTimeline" aria-label={tabs.find(([tab]) => tab === options.tab)[1]}>
       {timeline.posts.map(post => <FeedPost key={post.id} post={post} />)}
       {timeline.state === "protected" && <div className="profileEmpty"><h2><T>These posts are protected</T></h2><p><T>Only approved followers can view this account’s posts on X.</T></p></div>}
-      {timeline.state === "unavailable" && <div className="profileEmpty"><h2><T>Posts temporarily unavailable</T></h2><p><T>The profile loaded, but its posts couldn’t be retrieved. Try again later.</T></p><Link href={profilePageUrl(user.screen_name, { tab: options.tab, userId: options.userId })} prefetch={false}><T>Try again →</T></Link></div>}
+      {timeline.state === "unavailable" && <div className="profileEmpty"><h2><T>Posts temporarily unavailable</T></h2><p><T>The profile loaded, but its posts couldn’t be retrieved. Try again later.</T></p><Link href={profilePageUrl(user.screen_name, { tab: options.tab, ...navigation })} prefetch={false}><T>Try again →</T></Link></div>}
       {timeline.state === "empty" && <div className="profileEmpty"><h2><T>{options.cursor ? "No more posts to show" : "No posts to show"}</T></h2><p><T>No public posts were returned for this feed.</T></p></div>}
       <div className="profilePagination">
-        {options.cursor && <Link href={profilePageUrl(user.screen_name, { tab: options.tab, userId: options.userId })} prefetch={false}><T>↑ Latest posts</T></Link>}
-        {timeline.nextCursor && <Link href={profilePageUrl(user.screen_name, { tab: options.tab, userId: options.userId, cursor: timeline.nextCursor })} prefetch={false}><T>Load older posts ↓</T></Link>}
+        {options.cursor && <Link href={profilePageUrl(user.screen_name, { tab: options.tab, ...navigation })} prefetch={false}><T>↑ Latest posts</T></Link>}
+        {timeline.nextCursor && <Link href={profilePageUrl(user.screen_name, { tab: options.tab, ...navigation, cursor: timeline.nextCursor })} prefetch={false}><T>Load older posts ↓</T></Link>}
       </div>
     </section>
     <p className="privacyNote"><T>Public profile data provided by FxTwitter. Information may be cached for up to 60 seconds.</T></p>

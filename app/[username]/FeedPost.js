@@ -18,7 +18,7 @@ export default function FeedPost({ post }) {
   const images = attachments.filter(item => !isVideo(item)).map(item => ({ url: safeExternalUrl(mediaUrl(item)), alt: textValue(item.altText) })).filter(item => item.url);
   return <article className="feedPost">
     {reposter && <p className="repostContext">↻ <Link href={reposter} prefetch={false}>{textValue(repost.name) || repost.screen_name}</Link> <T>reposted</T></p>}
-    <AccountIdentity author={author}>
+    <AccountIdentity author={author} postId={post.id}>
       <Link className="feedDate" href={href} aria-label="Open post">
         {validDate ? <span><LocalDate value={date.toISOString()} options={{ month: "short", day: "numeric", year: "numeric" }} /></span> : "Open post ↗"}
       </Link>

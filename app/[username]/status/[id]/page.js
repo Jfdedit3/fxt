@@ -105,7 +105,7 @@ export default async function PostPage({ params }) {
       </nav>
       <article className="postCard">
         <div className="postBadge"><span className="pulse" /> <T>X POST PREVIEW</T></div>
-        <AccountIdentity author={author} fallbackHandle={username}>
+        <AccountIdentity author={author} fallbackHandle={username} postId={post.id}>
           <a className="xIcon" href={originalUrl} target="_blank" rel="noreferrer" aria-label="Open original post">𝕏</a>
         </AccountIdentity>
         <AuthorDetails author={author} />
