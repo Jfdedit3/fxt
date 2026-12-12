@@ -553,3 +553,25 @@ test("custom player handles unavailable video without removing the download link
   await page.goto("/HoldingNuts_3D/status/2108712786863755502/player");
   await expect(page.getByRole("region", { name: "Video player" })).toBeVisible();
 });
+
+
+test("profile search filters loaded posts without pretending to search all of X", async ({ page }) => {
+  await page.goto("/HoldingNuts_3D?q=legacy%20animation");
+  await expect(page.locator(".feedPost")).toHaveCount(1);
+  await expect(page.locator(".feedText")).toContainText("A legacy animation");
+  await page.goto("/HoldingNuts_3D?q=unmatched-query");
+  await expect(page.getByText("No matching posts on this page.")).toBeVisible();
+});
+
+test("local favorites and appearance settings survive navigation", async ({ page }) => {
+  await page.goto("/HoldingNuts_3D");
+  await page.getByRole("button", { name: /Save favorite/ }).click();
+  await page.getByRole("button", { name: /Settings/ }).click();
+  await page.getByLabel("Theme", { exact: true }).selectOption("amoled");
+  await page.getByLabel("Data saver").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme","amoled");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme","amoled");
+  await expect(page.locator("html")).toHaveAttribute("data-data-saver","true");
+  await expect(page.getByRole("button", { name: /Remove favorite/ })).toBeVisible();
+});

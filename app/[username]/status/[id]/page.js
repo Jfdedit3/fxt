@@ -1,5 +1,6 @@
 import PostGallery from "../../../PostGallery";
 import VideoPlayer from "../../../VideoPlayer";
+import VideoArchive from "../../../VideoArchive";
 import { postMosaicPlan, mosaicUrl } from "../../../post-mosaic-plan.mjs";
 import ShareButton from "../../../ShareButton";
 import PreviewStatus from "../../../PreviewStatus";
@@ -128,6 +129,7 @@ export default async function PostPage({ params }) {
           }
           return null;
         })}
+        <VideoArchive urls={media.filter(isVideo).map((item, index) => videoDownloadUrl(mediaUrl(item), "fxt-video-" + (index + 1) + ".mp4")).filter(Boolean)} />
         <PostGallery key={post.id} images={images} panels={panels} username={handle} />
         <PostDetails post={post} />
         {date && <p className="timestamp"><LocalDate value={date} options={{ dateStyle: "medium", timeStyle: "short" }} /> UTC</p>}

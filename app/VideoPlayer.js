@@ -42,6 +42,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     apply(); window.addEventListener("fxt-settings", apply);
     // A media error can happen before React attaches its event handlers.
     if (el.error) setError(true);
+    if (el.readyState >= 1) { setDuration(Number.isFinite(el.duration) ? el.duration : 0); if (!gif && Number.isFinite(resume.current) && resume.current > 0 && resume.current < el.duration - 1) el.currentTime = resume.current; resume.current = null; }
     return () => { window.removeEventListener("fxt-settings", apply); clearTimeout(hideTimer.current); };
   }, [gif, positionKey]);
 

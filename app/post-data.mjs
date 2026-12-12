@@ -13,8 +13,8 @@ export async function getPostResult(username, id, fetcher = fetch) {
     `https://api.fxtwitter.com/${encodeURIComponent(username)}/status/${encodeURIComponent(id)}`
   ];
   const states = [];
-  for (const endpoint of endpoints) {
-    const result = await fetchApi(endpoint, fetcher);
+  const results = await Promise.all(endpoints.map(endpoint => fetchApi(endpoint, fetcher)));
+  for (const result of results) {
     if (result.state !== "ready") {
       states.push(result.state);
       continue;

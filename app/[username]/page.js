@@ -2,7 +2,7 @@ import { T, LocalDate } from "../Language";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { countValue, formatCount, profileAvatarUrl, profilePath, safeExternalUrl, textValue } from "../post-info.mjs";
+import { postText, countValue, formatCount, profileAvatarUrl, profilePath, safeExternalUrl, textValue } from "../post-info.mjs";
 import { getProfile, getTimeline, profileOptions, profilePageUrl } from "../profile-data.mjs";
 import FeedPost from "./FeedPost";
 
@@ -29,7 +29,9 @@ export async function generateMetadata({ params, searchParams }) {
 export default async function ProfilePage({ params, searchParams }) {
   const { username } = await params;
   if (!profilePath(username)) notFound();
-  const options = profileOptions(await searchParams);
+  const paramsQuery = await searchParams;
+  const options = profileOptions(paramsQuery);
+  const search = typeof paramsQuery.q === "string" ? paramsQuery.q.trim().slice(0,120) : "";
   const { state, user, partial } = await loadProfile(username, options.userId, options.postId);
   if (state === "not-found") notFound();
   if (!user) redirect(`/unavailable?return=${encodeURIComponent(profilePageUrl(username, options))}`);
@@ -70,7 +72,13 @@ export default async function ProfilePage({ params, searchParams }) {
     <section className="profileTimeline" aria-label={tabs.find(([tab]) => tab === options.tab)[1]}>
       {timeline.sourceTab === "media" && <div className="profileEmpty" role="status"><h2><T>Showing media posts instead</T></h2><p><T>The complete feed is temporarily unavailable. Only public posts with media are shown here.</T></p><Link href={profilePageUrl(user.screen_name, { tab: "media", ...navigation })} prefetch={false}><T>Media</T> →</Link></div>}
       {timeline.sourceProvider === "vxTwitter" && <div className="profileEmpty" role="status"><p><T>Recent public posts from vxTwitter. Older posts are not available through this source.</T></p></div>}
-      {timeline.posts.map(post => <FeedPost key={post.id} post={post} />)}
+      {timeline.posts.length > 0 && <form className="fxtProfileSearch" method="get" action={profilePath(user.screen_name)}>
+        {Object.entries({ tab: options.tab, cursor: options.cursor, user_id: user.id, post_id: options.postId }).filter(([,value]) => value).map(([key,value]) => <input key={key} type="hidden" name={key} value={value} />)}
+        <label><T>Search loaded posts</T><input name="q" defaultValue={search} maxLength={120} /></label>
+        <button type="submit"><T>Search loaded posts</T></button>
+      </form>}
+      {timeline.posts.filter(post => !search || postText(post).toLowerCase().includes(search.toLowerCase())).map(post => <FeedPost key={post.id} post={post} />)}
+      {search && timeline.posts.length > 0 && !timeline.posts.some(post => postText(post).toLowerCase().includes(search.toLowerCase())) && <p className="profileEmpty"><T>No matching posts on this page.</T></p>}
       {timeline.state === "protected" && <div className="profileEmpty"><h2><T>These posts are protected</T></h2><p><T>Only approved followers can view this account’s posts on X.</T></p></div>}
       {timeline.state === "unavailable" && <div className="profileEmpty"><h2><T>Posts temporarily unavailable</T></h2><p><T>The profile loaded, but its posts couldn’t be retrieved. Try again later.</T></p><Link href={profilePageUrl(user.screen_name, { tab: options.tab, ...navigation })} prefetch={false}><T>Try again →</T></Link></div>}
       {timeline.state === "empty" && <div className="profileEmpty"><h2><T>{options.cursor ? "No more posts to show" : "No posts to show"}</T></h2><p><T>No public posts were returned for this feed.</T></p></div>}

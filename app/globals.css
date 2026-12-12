@@ -115,3 +115,18 @@ footer { flex-wrap:wrap; gap:14px; }
 .fxtVideoInfo{font-size:11px;color:#c5c8d8}
 @media (hover:none){.fxtVideoIdle:hover .fxtVideoControls{opacity:0}.fxtVideoIdle:focus-within .fxtVideoControls{opacity:1}}
 @media(prefers-reduced-motion:reduce){.fxtVideoControls{transition:none}}
+
+.fxtSiteTools{max-width:980px;margin:6px auto 0;padding:0 12px;font-size:12px}
+.fxtToolsBar,.fxtToolsPanel{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fxtToolsBar button,.fxtToolsPanel button,.fxtToolsPanel select,.fxtProfileSearch button,.fxtProfileSearch input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+.fxtToolsPanel{padding:10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--bg)}
+.fxtToolsPanel details{width:100%}.fxtToolsPanel li{overflow-wrap:anywhere}
+.fxtProfileSearch{padding:12px;display:flex;align-items:end;gap:8px;flex-wrap:wrap}.fxtProfileSearch label{display:grid;gap:4px;flex:1;min-width:120px}.fxtProfileSearch input{width:100%}
+.fxtArchive{margin:12px 0}.fxtArchive button{background:var(--bg)}
+html[data-theme=amoled]{--bg:#000;--line:#252525;--text:#f4f4f4;--muted:#a9a9a9}
+html[data-theme=amoled] body,html[data-theme=amoled] .postCard,html[data-theme=amoled] .profileCard,html[data-theme=amoled] .profileTimeline,html[data-theme=amoled] .feature{background:#000}
+html[data-theme=light]{--bg:#fff;--line:#d5d9e3;--text:#1b2233;--muted:#526079;--cyan:#086778}
+html[data-theme=light] body{background:#f4f6fb;color:var(--text);color-scheme:light}
+html[data-theme=light] .postCard,html[data-theme=light] .profileCard,html[data-theme=light] .profileTimeline,html[data-theme=light] .feature,html[data-theme=light] .inputWrap,html[data-theme=light] .channelEntry{background:#fff;color:var(--text)}
+html[data-theme=light] input,html[data-theme=light] select{color:var(--text)}
+html[data-theme=light] .postText,html[data-theme=light] .authorName,html[data-theme=light] h1,html[data-theme=light] h2{color:var(--text)}

@@ -87,10 +87,8 @@ export async function getProfile(username, fetcher = fetch, userId, postId) {
   if (primary) return primary;
   const endpoints = [`${API_BASE}/${username}`];
   if (validId(userId)) endpoints.unshift(`${API_BASE}/2/profile/id:${userId}`);
-  const secondary = (await Promise.all(endpoints.map(readProfile))).find(Boolean);
+  const [secondary, vx] = await Promise.all([Promise.all(endpoints.map(readProfile)).then(results => results.find(Boolean)), readVxProfile(username, fetcher, userId)]);
   if (secondary) return secondary;
-
-  const vx = await readVxProfile(username, fetcher, userId);
   states.push(vx.state);
   if (vx.user) return { state: "ready", user: vx.user };
 

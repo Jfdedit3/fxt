@@ -1,6 +1,7 @@
 import "./globals.css";
 import { cookies } from "next/headers";
 import Language from "./Language";
+import SiteTools from "./SiteTools";
 
 function getSiteOrigin() {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -32,5 +33,5 @@ export const metadata = {
 
 export default async function RootLayout({ children }) {
   const language = (await cookies()).get("fxt_language")?.value === "fr" ? "fr" : "en";
-  return <html lang={language}><body><Language initialLanguage={language}>{children}</Language></body></html>;
+  return <html lang={language}><body><Language initialLanguage={language}><SiteTools />{children}</Language></body></html>;
 }
