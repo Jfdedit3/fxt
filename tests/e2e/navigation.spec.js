@@ -2,8 +2,23 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { unzipSync } from "fflate";
 
-test.beforeEach(async ({ page }) => {
-  await page.route("**/*", route => ["image", "media", "font"].includes(route.request().resourceType()) || new URL(route.request().url()).hostname === "fonts.googleapis.com" ? route.abort() : route.continue());
+// Keep browser tests offline without simulating broken images on every page.
+const fixtureImage = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#70e1f5"/></svg>';
+
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.route("**/*", route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const type = request.resourceType();
+    if (type === "image") {
+      // The mosaic endpoint already uses deterministic server-side image fixtures.
+      // Let the browser render the actual generated panel.
+      if (url.origin === new URL(baseURL).origin && url.pathname.startsWith("/api/post-mosaic/")) return route.continue();
+      return route.fulfill({ status: 200, contentType: "image/svg+xml", body: fixtureImage });
+    }
+    if (["media", "font"].includes(type) || url.hostname === "fonts.googleapis.com") return route.abort();
+    return route.continue();
+  });
 });
 
 test("HoldingNuts_3D profile survives false upstream 404s, deduplicates and paginates", async ({ page }) => {
@@ -226,6 +241,7 @@ test("mobile galleries enlarge images, navigate with keyboard and download a rea
   await page.getByRole("button", { name: "Open image 1", exact: true }).click();
   const dialog = page.getByRole("dialog"); await expect(dialog).toBeVisible();
   await expect(dialog.locator("img")).toHaveAttribute("src", /community-1/);
+  await expect.poll(() => dialog.locator("img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   await page.keyboard.press("ArrowRight");
   await expect(dialog.locator("img")).toHaveAttribute("src", /community-2/);
   await page.keyboard.press("Escape"); await expect(dialog).not.toBeVisible();
@@ -394,6 +410,7 @@ test("four-image panels slide in the website viewer without returning to the pos
   await page.getByRole("button", { name: "Open image 1", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("img")).toHaveAttribute("src", /1-v3\.jpg$/);
+  await expect.poll(() => dialog.locator("img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   const box = await page.locator(".galleryViewport").boundingBox();
   await page.mouse.move(box.x + box.width * .8, box.y + 5); await page.mouse.down();
   await page.mouse.move(box.x + box.width * .2, box.y + 5, { steps: 4 }); await page.mouse.up();
