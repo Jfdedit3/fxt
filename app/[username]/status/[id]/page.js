@@ -1,4 +1,5 @@
 import PostGallery from "../../../PostGallery";
+import VideoPlayer from "../../../VideoPlayer";
 import { postMosaicPlan, mosaicUrl } from "../../../post-mosaic-plan.mjs";
 import ShareButton from "../../../ShareButton";
 import PreviewStatus from "../../../PreviewStatus";
@@ -120,10 +121,7 @@ export default async function PostPage({ params }) {
           if (isVideo(item) && playbackSource) {
             return (
               <div className="videoBlock" key={index}>
-                <video className="postMedia" controls playsInline autoPlay={isGif(item)} loop={isGif(item)} muted={isGif(item)} controlsList={isGif(item) ? "nodownload" : undefined} preload="metadata" poster={poster || undefined}>
-                  <source src={playbackSource} type={mediaMimeType(item)} />
-                  Your browser does not support embedded video.
-                </video>
+                <VideoPlayer key={playbackSource} src={playbackSource} poster={poster || undefined} gif={isGif(item)} />
                 {isGif(item) ? gifDownloadUrl(source) && <a className="mediaDownload" href={gifDownloadUrl(source, `fxt-${username}-${id}-${index + 1}.gif`)} download><T>Download GIF ↓</T></a> : videoDownloadUrl(source) && <a className="mediaDownload" href={videoDownloadUrl(source, `fxt-${username}-${id}-${index + 1}.mp4`)} download><T>Download MP4 ↓</T></a>}
               </div>
             );
