@@ -69,6 +69,7 @@ export default async function ProfilePage({ params, searchParams }) {
     {partial && <div className="profileEmpty" role="status"><p><T>Profile recovered from public posts. Some account details may be missing.</T></p></div>}
     <section className="profileTimeline" aria-label={tabs.find(([tab]) => tab === options.tab)[1]}>
       {timeline.sourceTab === "media" && <div className="profileEmpty" role="status"><h2><T>Showing media posts instead</T></h2><p><T>The complete feed is temporarily unavailable. Only public posts with media are shown here.</T></p><Link href={profilePageUrl(user.screen_name, { tab: "media", ...navigation })} prefetch={false}><T>Media</T> →</Link></div>}
+      {timeline.sourceProvider === "vxTwitter" && <div className="profileEmpty" role="status"><p><T>Recent public posts from vxTwitter. Older posts are not available through this source.</T></p></div>}
       {timeline.posts.map(post => <FeedPost key={post.id} post={post} />)}
       {timeline.state === "protected" && <div className="profileEmpty"><h2><T>These posts are protected</T></h2><p><T>Only approved followers can view this account’s posts on X.</T></p></div>}
       {timeline.state === "unavailable" && <div className="profileEmpty"><h2><T>Posts temporarily unavailable</T></h2><p><T>The profile loaded, but its posts couldn’t be retrieved. Try again later.</T></p><Link href={profilePageUrl(user.screen_name, { tab: options.tab, ...navigation })} prefetch={false}><T>Try again →</T></Link></div>}
@@ -78,6 +79,6 @@ export default async function ProfilePage({ params, searchParams }) {
         {timeline.nextCursor && <Link href={profilePageUrl(user.screen_name, { tab: timeline.sourceTab || options.tab, ...navigation, cursor: timeline.nextCursor })} prefetch={false}><T>Load older posts ↓</T></Link>}
       </div>
     </section>
-    <p className="privacyNote"><T>Public profile data provided by FxTwitter. Information may be cached for up to 60 seconds.</T></p>
+    <p className="privacyNote"><T>Public profile data provided by FxTwitter or vxTwitter. Information may be cached for up to 60 seconds.</T></p>
   </main>;
 }
