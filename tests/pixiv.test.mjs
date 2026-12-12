@@ -46,3 +46,33 @@ test("Image relay and attachment",async()=>{
   assert.equal(response.status,200);assert.match(response.headers.get("content-disposition"),/attachment/);
   assert.equal((await servePixivImage(new Request("https://fxt.test/api/pixiv-image?url=https://example.com/secret"))).status,400);
 });
+
+
+test("Phixiv retrieves all 59 pages even with mixed preview formats and a three-image response limit", async () => {
+  const galleryId = "152283507";
+  const urls = Array.from({ length: 59 }, (_, index) => "https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/" + galleryId + "_p" + index + "_master1200." + (index % 2 ? "jpg" : "png"));
+  const fetcher = async url => {
+    const encoded = BigInt(url.split("/").at(-1));
+    const index = Math.min(Number(encoded & 65535n), urls.length - 1);
+    const range = Math.min(Number(encoded >> 56n), 2);
+    return Response.json({ id: galleryId, account: { id: author, display_name: "Test artist" }, media_attachments: urls.slice(index, index + range + 1).map(url => ({ type: "image", url })) });
+  };
+  const { item } = await getPixivArtwork(galleryId, fetcher);
+  assert.equal(item.total, 59);
+  assert.equal(item.complete, true);
+  assert.deepEqual(item.images.map(image => image.regular), urls);
+  assert.equal(pixivPanels(item).flatMap(panel => panel.images).length, 59);
+});
+test("Phixiv preserves actual public pages when a range fails, and does not report it complete", async () => {
+  const galleryId = "152283507";
+  const url = i => "https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/" + galleryId + "_p" + i + "_master1200." + (i === 58 ? "png" : "jpg");
+  const fetcher = async request => {
+    const index = Number(BigInt(request.split("/").at(-1)) & 65535n);
+    if (index !== 0 && index !== 65535) return new Response(null, { status: 503 });
+    return Response.json({ id: galleryId, account: { id: author }, media_attachments: (index === 0 ? [0,1,2] : [58]).map(i => ({ type: "image", url: url(i) })) });
+  };
+  const { item } = await getPixivArtwork(galleryId, fetcher);
+  assert.equal(item.complete, false);
+  assert.equal(item.total, 59);
+  assert.equal(item.images.length, 4);
+});

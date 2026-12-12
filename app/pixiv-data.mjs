@@ -5,20 +5,79 @@ export function pixivText(value) {
   return value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?\s*>|<\/(?:p|div)>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (_whole, key) => { if (key[0] !== "#") return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " })[key.toLowerCase()]; const code = key[1].toLowerCase() === "x" ? parseInt(key.slice(2), 16) : Number(key.slice(1)); return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : ""; }).trim().slice(0, 20000);
 }
 export const phixivStatusId = (id, page = 0, range = 0) => ((BigInt(Math.min(range, 255)) << 56n) | (1n << 48n) | (BigInt(id) << 16n) | BigInt(page)).toString();
-export function parsePhixivArtwork(first, last, id) {
-  if (String(first?.id) !== id || String(last?.id) !== id || !validPixivId(String(first.account?.id))) return null;
-  const raw = (first.media_attachments || []).filter(item => item.type === "image" && pixivImageSource(item.url));
-  const tail = (last.media_attachments || []).filter(item => item.type === "image" && pixivImageSource(item.url)).at(-1);
-  if (!raw.length || !tail) return null;
-  const pattern = new RegExp(`^(.*\\/${id}_p)(\\d+)(_master\\d+\\.(?:jpg|png|webp))$`);
-  const head = pattern.exec(raw[0].url), end = pattern.exec(tail.url);
-  let urls = raw.map(image => image.url), complete = false;
-  if (head && end && head[1] === end[1] && head[3] === end[3] && Number(head[2]) === 0 && Number(end[2]) < 200 && raw.every((image, index) => image.url === `${head[1]}${index}${head[3]}`)) {
-    urls = Array.from({ length: Number(end[2]) + 1 }, (_value, index) => `${head[1]}${index}${head[3]}`); complete = true;
+const MAX_PAGES = 1000;
+function attachments(status, id, authorId) {
+  if (String(status?.id) !== id || !validPixivId(String(status?.account?.id)) || (authorId && String(status.account.id) !== authorId)) return [];
+  return (Array.isArray(status.media_attachments) ? status.media_attachments : []).filter(item => item?.type === "image" && pixivImageSource(item.url)).map(item => pixivImageSource(item.url));
+}
+function pageParts(url, id) {
+  if (!url) return null;
+  try {
+    const value = new URL(url);
+    const match = new RegExp("^(.*/" + id + "_p)(\\d+)((?:_[^/]+)?\\.(?:jpe?g|png|webp|gif|avif))$", "i").exec(value.pathname);
+    if (!match) return null;
+    const index = Number(match[2]);
+    if (!Number.isSafeInteger(index) || index < 0) return null;
+    return { index, prefix: value.origin + match[1], suffix: match[3] + value.search };
+  } catch { return null; }
+}
+export function parsePhixivArtwork(first, last, id, extra = []) {
+  const authorId = String(first?.account?.id);
+  const raw = attachments(first, id);
+  if (!raw.length) return null;
+  if (last && (String(last.id) !== id || String(last.account?.id) !== authorId)) return null;
+  const tail = attachments(last, id, authorId).at(-1);
+  const head = pageParts(raw[0], id), end = pageParts(tail, id);
+  const total = end && end.index < MAX_PAGES ? end.index + 1 : null;
+  let urls = [...new Set(raw)], complete = false;
+  const indexed = new Map();
+  for (const url of [...raw, ...extra, ...(tail ? [tail] : [])]) {
+    const safe = pixivImageSource(url), parts = pageParts(safe, id);
+    if (safe && parts && parts.index < MAX_PAGES && (!total || parts.index < total)) indexed.set(parts.index, safe);
+  }
+  if (total && head?.index === 0 && head.prefix === end.prefix && head.suffix === end.suffix &&
+      raw.every((url, index) => url === head.prefix + index + head.suffix) &&
+      [...indexed].every(([index, url]) => url === head.prefix + index + head.suffix)) {
+    // Preserve the existing fast path for homogeneous preview URLs.
+    urls = Array.from({ length: total }, (_, index) => head.prefix + index + head.suffix);
+    complete = true;
+  } else if (indexed.size) {
+    // Different extensions, image variants or hosts: use only exact URLs from Phixiv.
+    urls = [...indexed].sort(([a], [b]) => a - b).map(([, url]) => url);
+    complete = total !== null && indexed.size === total && indexed.has(0);
   }
   const title = /<strong><a\b[^>]*>([\s\S]*?)<\/a><\/strong>/i.exec(first.content || "")?.[1];
   const tags = [...(first.content || "").matchAll(/#([^<#\n,]+)/g)].map(match => pixivText(match[1]).trim()).filter(Boolean);
-  return { id, title: pixivText(title) || "Pixiv artwork", description: pixivText(first.content), authorId: String(first.account.id), author: pixivText(first.account.display_name), avatar: pixivImageSource(first.account.avatar), images: urls.map(url => ({ regular: url, original: url, width: null, height: null })), total: complete ? urls.length : null, complete, tags, sensitive: tags.some(tag => /^R-18/i.test(tag)), created: first.created_at || null, likes: null, bookmarks: null, views: null, animation: false, source: "phixiv" };
+  return { id, title: pixivText(title) || "Pixiv artwork", description: pixivText(first.content), authorId, author: pixivText(first.account.display_name), avatar: pixivImageSource(first.account.avatar), images: urls.map(url => ({ regular: url, original: url, width: null, height: null })), total, complete, tags, sensitive: tags.some(tag => /^R-18/i.test(tag)), created: first.created_at || null, likes: null, bookmarks: null, views: null, animation: false, source: "phixiv" };
+}
+async function recoverPages(first, last, id, fetcher, deadline) {
+  const authorId = String(first?.account?.id);
+  const tail = pageParts(attachments(last, id, authorId).at(-1), id);
+  if (!tail || tail.index >= MAX_PAGES) return [];
+  const found = new Map();
+  const add = urls => { for (const url of urls) { const parts = pageParts(url, id); if (parts && parts.index <= tail.index) found.set(parts.index, url); } };
+  add(attachments(first, id, authorId)); add(attachments(last, id, authorId));
+  const read = async (index, range) => {
+    if (deadline.aborted) return;
+    try {
+      const result = await readJson("https://www.phixiv.net/api/v1/statuses/" + phixivStatusId(id, index, range), fetcher, deadline);
+      if (result.status === 200) add(attachments(result.data, id, authorId));
+    } catch { /* Missing pages remain explicitly incomplete. */ }
+  };
+  async function batches(indices, range) {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(6, indices.length) }, async () => {
+      while (next < indices.length && !deadline.aborted) {
+        const index = indices[next++];
+        if (!found.has(index) || (range && !found.has(Math.min(index + range, tail.index)))) await read(index, range);
+      }
+    }));
+  }
+  const groups = Array.from({ length: Math.ceil((tail.index + 1) / 3) }, (_, index) => index * 3);
+  await batches(groups, 2);
+  // Some providers return only one image even when a range is requested.
+  await batches(Array.from({ length: tail.index + 1 }, (_, index) => index).filter(index => !found.has(index)), 0);
+  return [...found.values()];
 }
 async function readJson(url, fetcher, signal) {
   const response = await fetcher(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" }, signal, redirect: "error", cache: "no-store" });
@@ -32,15 +91,20 @@ export async function getPixivArtwork(id, fetcher = fetch) {
   if (shared && saved && Date.now() - saved.at < 60000) return saved.result;
   if (shared && pending.has(id)) return pending.get(id);
   if (shared && pending.size >= 50) return { state: "unavailable", item: null };
-  const deadline = AbortSignal.timeout(6500);
+  const deadline = AbortSignal.timeout(12000);
   const task = (async () => {
     try {
       if (BigInt(id) > 0xffffffffn) return { state: "unavailable", item: null };
       const [first, last] = await Promise.all([readJson(`https://www.phixiv.net/api/v1/statuses/${phixivStatusId(id, 0, 2)}`, fetcher, deadline), readJson(`https://www.phixiv.net/api/v1/statuses/${phixivStatusId(id, 65535)}`, fetcher, deadline)]);
       if (first.status === 404 && last.status === 404) return { state: "not-found", item: null };
-      const item = parsePhixivArtwork(first.data, last.data, id); return { state: item ? "ready" : "unavailable", item };
+      let item = parsePhixivArtwork(first.data, last.data, id);
+      if (item && !item.complete && item.total && item.total > item.images.length) {
+        const extra = await recoverPages(first.data, last.data, id, fetcher, deadline);
+        item = parsePhixivArtwork(first.data, last.data, id, extra);
+      }
+      return { state: item ? "ready" : "unavailable", item };
     } catch { return { state: "unavailable", item: null }; }
-  })().then(result => { if (shared && result.item) { if (success.size >= 100 && !success.has(id)) success.delete(success.keys().next().value); success.set(id, { at: Date.now(), result }); } return result; }).finally(() => { if (shared) pending.delete(id); });
+  })().then(result => { if (shared && result.item?.complete) { if (success.size >= 100 && !success.has(id)) success.delete(success.keys().next().value); success.set(id, { at: Date.now(), result }); } return result; }).finally(() => { if (shared) pending.delete(id); });
   if (shared) pending.set(id, task); return task;
 }
 export function pixivProfilePath(id, seed) {
