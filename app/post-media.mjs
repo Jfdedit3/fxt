@@ -113,7 +113,7 @@ export function previewVideo(post) {
     url: safeExternalUrl(mediaUrl(item)),
     type: mediaMimeType(item),
     width: dimension(item.width, 640), height: dimension(item.height, 360),
-    poster: safeExternalUrl(thumbnailUrl(item)), gif: isGif(item)
+    poster: safeExternalUrl(thumbnailUrl(item)), gif: isGif(item), variants: videoVariants(item)
   };
 }
 

@@ -575,3 +575,13 @@ test("local favorites and appearance settings survive navigation", async ({ page
   await expect(page.locator("html")).toHaveAttribute("data-data-saver","true");
   await expect(page.getByRole("button", { name: /Remove favorite/ })).toBeVisible();
 });
+
+
+test("only the embedded player permits framing", async ({ request }) => {
+  const page = await request.get("/HoldingNuts_3D/status/2108712786863755502");
+  const player = await request.get("/HoldingNuts_3D/status/2108712786863755502/player");
+  expect(page.headers()["x-frame-options"]).toBe("DENY");
+  expect(player.status()).toBe(200);
+  expect(player.headers()["x-frame-options"]).toBeUndefined();
+  expect(player.headers()["x-content-type-options"]).toBe("nosniff");
+});

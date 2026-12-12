@@ -1,4 +1,4 @@
-import { limitedResponse, requestKey, resourceGuard } from "../../resource-limits.mjs";
+import { limitedResponse, rateRequest, resourceGuard } from "../../resource-limits.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ async function respond(request, head = false) {
   const target = allowedVideoUrl(incoming.searchParams.get("url"));
   const download = incoming.searchParams.get("download") === "1";
   if (!target || (download && !/\.mp4$/i.test(target.pathname))) return Response.json({ error: "Unsupported video URL." }, { status: 400 });
-  const rate = resourceGuard.rate("video", requestKey(request), 120);
+  const rate = await rateRequest("video", request, 120);
   if (!rate.allowed) return limitedResponse(rate.retryAfter);
   const release = resourceGuard.slot("video", 16);
   if (!release) return limitedResponse();

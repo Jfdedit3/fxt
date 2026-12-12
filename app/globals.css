@@ -130,3 +130,5 @@ html[data-theme=light] body{background:#f4f6fb;color:var(--text);color-scheme:li
 html[data-theme=light] .postCard,html[data-theme=light] .profileCard,html[data-theme=light] .profileTimeline,html[data-theme=light] .feature,html[data-theme=light] .inputWrap,html[data-theme=light] .channelEntry{background:#fff;color:var(--text)}
 html[data-theme=light] input,html[data-theme=light] select{color:var(--text)}
 html[data-theme=light] .postText,html[data-theme=light] .authorName,html[data-theme=light] h1,html[data-theme=light] h2{color:var(--text)}
+
+.fxtVideoIdle:hover .fxtVideoControls{opacity:0}.fxtVideoIdle:focus-within .fxtVideoControls,.fxtVideoIdle .fxtVideoControls:hover{opacity:1}

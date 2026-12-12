@@ -28,9 +28,28 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   const [quality, setQuality] = useState("auto"), [actualSize, setActualSize] = useState("");
   const [autoNext, setAutoNext] = useState(false), [controlsVisible, setControlsVisible] = useState(true);
   const [dataSaver, setDataSaver] = useState(false);
-  const hideTimer = useRef(null), tap = useRef({ time: 0, side: "" }), pendingPosition = useRef(null), resume = useRef(null);
+  const hideTimer = useRef(null), touchTimer = useRef(null), tap = useRef({ time: 0, side: "" }), pendingPosition = useRef(null), resume = useRef(null);
   const source = quality === "auto" ? src : variants.find(v => v.src === quality)?.src || src;
   const positionKey = "fxt-position:" + mediaId;
+  const hls = /\.m3u8(?:[?#]|$)/i.test(source || "");
+  const [reload, setReload] = useState(0);
+  const hlsInstance = useRef(null);
+  useEffect(() => {
+    if (!hls) return;
+    const el = video.current;
+    let active = true;
+    if (el.canPlayType("application/vnd.apple.mpegurl")) { el.src = source; return () => { el.removeAttribute("src"); el.load(); }; }
+    import("hls.js").then(({ default: Hls }) => {
+      if (!active) return;
+      if (!Hls.isSupported()) { setError(true); return; }
+      const instance = new Hls({ enableWorker: true, autoStartLoad: !dataSaver });
+      hlsInstance.current = instance;
+      instance.on(Hls.Events.ERROR, (_event, data) => { if (data.fatal) { setError(true); setWaiting(false); setPlaying(false); instance.stopLoad(); } });
+      instance.loadSource(source); instance.attachMedia(el);
+      if (reload > 0) instance.once(Hls.Events.MANIFEST_PARSED, () => { instance.startLoad(); el.play().catch(() => {}); });
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; hlsInstance.current?.destroy(); hlsInstance.current = null; };
+  }, [hls, source, reload, dataSaver]);
   useEffect(() => {
     const el = video.current;
     const prefs = readLocal(prefKey, {});
@@ -43,7 +62,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     // A media error can happen before React attaches its event handlers.
     if (el.error) setError(true);
     if (el.readyState >= 1) { setDuration(Number.isFinite(el.duration) ? el.duration : 0); if (!gif && Number.isFinite(resume.current) && resume.current > 0 && resume.current < el.duration - 1) el.currentTime = resume.current; resume.current = null; }
-    return () => { window.removeEventListener("fxt-settings", apply); clearTimeout(hideTimer.current); };
+    return () => { window.removeEventListener("fxt-settings", apply); clearTimeout(hideTimer.current); clearTimeout(touchTimer.current); };
   }, [gif, positionKey]);
 
   function reveal() {
@@ -85,9 +104,12 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
       const side = event.clientX < bounds.left + bounds.width / 2 ? "left" : "right";
       if (Date.now() - tap.current.time < 320 && tap.current.side === side) {
         tap.current = { time: 0, side: "" };
+        clearTimeout(touchTimer.current);
         seek(video.current.currentTime + (side === "left" ? -10 : 10)); reveal(); return;
       }
       tap.current = { time: Date.now(), side };
+      clearTimeout(touchTimer.current);
+      touchTimer.current = setTimeout(() => { if (video.current?.paused) void toggle(); else reveal(); }, 320);
       reveal();
     }
   }
@@ -109,6 +131,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     if (!el) return;
     setNotice("");
     if (!el.paused) { el.pause(); return; }
+    hlsInstance.current?.startLoad();
     try { await el.play(); }
     catch (failure) { if (failure.name !== "AbortError") setNotice("Video playback failed. Try again."); }
   }
@@ -158,13 +181,14 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     setError(false); setNotice(""); setWaiting(true);
     const el = video.current;
     if (Number.isFinite(el.currentTime)) pendingPosition.current = el.currentTime;
+    if (hls) { setReload(value => value + 1); return; }
     el.load();
     void toggle();
   }
   return <section ref={player} className={"fxtVideoPlayer " + className + (playing && !controlsVisible ? " fxtVideoIdle" : "")} onPointerMove={reveal} onFocusCapture={reveal} tabIndex={0} aria-label={t("Video player")} onKeyDown={keys}>
     <div className="fxtVideoStage">
-      <video ref={video} className="fxtVideo" src={source} poster={poster} playsInline autoPlay={gif && !dataSaver} muted={muted} loop={loop} preload={dataSaver ? "none" : preload}
-        aria-label={t("Post video")} onClick={toggle} onPointerUp={videoTap} onDoubleClick={event => { if (!event.nativeEvent.sourceCapabilities?.firesTouchEvents) void toggleFullscreen(); }}
+      <video ref={video} className="fxtVideo" src={hls ? undefined : source} poster={poster} playsInline autoPlay={gif && !dataSaver} muted={muted} loop={loop} preload={dataSaver ? "none" : preload}
+        aria-label={t("Post video")} onClick={event => { if (!event.nativeEvent.sourceCapabilities?.firesTouchEvents && Date.now() - tap.current.time > 400) void toggle(); }} onPointerUp={videoTap} onDoubleClick={event => { if (!event.nativeEvent.sourceCapabilities?.firesTouchEvents) void toggleFullscreen(); }}
         onLoadedMetadata={metadata} onDurationChange={sync} onTimeUpdate={() => { sync(); if (!gif && Math.floor(video.current.currentTime) % 5 === 0) saveLocal(positionKey, video.current.currentTime); }} onSeeked={sync}
         onPlay={() => { setPlaying(true); reveal(); if (!gif) document.querySelectorAll(".fxtVideo").forEach(el => { if (el !== video.current) el.pause(); }); }} onPlaying={() => { setPlaying(true); setWaiting(false); setError(false); }}
         onPause={() => { setPlaying(false); setWaiting(false); setControlsVisible(true); if (!gif) saveLocal(positionKey, video.current.currentTime); }} onEnded={finish}

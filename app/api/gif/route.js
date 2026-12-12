@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { gifFilename, gifSourceUrl } from "../../gif-conversion.mjs";
 import { GifBusyError, prepareGif } from "../../gif-service.mjs";
-import { limitedResponse, requestKey, resourceGuard } from "../../resource-limits.mjs";
+import { limitedResponse, rateRequest } from "../../resource-limits.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function GET(request) {
   const query = new URL(request.url).searchParams;
   const source = gifSourceUrl(query.get("url"));
   if (!source) return Response.json({ error: "Unsupported GIF source." }, { status: 400 });
-  const rate = resourceGuard.rate("gif", requestKey(request), 6);
+  const rate = await rateRequest("gif", request, 6);
   if (!rate.allowed) return limitedResponse(rate.retryAfter);
   try {
     const result = await prepareGif(source);

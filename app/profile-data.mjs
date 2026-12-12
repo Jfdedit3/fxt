@@ -167,7 +167,7 @@ export async function getTimeline(username, options = {}, fetcher = fetch) {
   if (tab === "replies") return timeline;
   const vx = await readVxProfile(username, fetcher, userId, true);
   if (vx.user?.protected) return { state: "protected", posts: [], nextCursor: null };
-  if (!vx.posts) return timeline;
+  if (!vx.posts) return timeline.state === "empty" && vx.state === "unavailable" ? { state: "unavailable", posts: [], nextCursor: null } : timeline;
   const posts = tab === "media" ? vx.posts.filter(post => post.media?.all?.length) : vx.posts;
   return { state: posts.length ? "ready" : "empty", posts, nextCursor: null, sourceProvider: "vxTwitter" };
 }
