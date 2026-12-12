@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import ffmpeg from "ffmpeg-static";
 import { test, expect } from "@playwright/test";
 import { unzipSync } from "fflate";
 
@@ -488,4 +490,50 @@ test("Download selects original X photos even in panel mode and saves one file o
   const single = await singlePending;
   expect(single.suggestedFilename()).toBe("fxt-image-2.jpg");
   expect((await readFile(await single.path())).subarray(0, 2)).toEqual(Buffer.from([255, 216]));
+});
+
+
+test("custom video player plays, seeks, changes speed and volume, and loops", async ({ page }) => {
+  // Generate a tiny real video locally: no dependency on X or the public network.
+  const body = execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=96x64:r=5", "-t", "12", "-an", "-c:v", "libvpx", "-f", "webm", "pipe:1"]);
+  await page.route("**/api/video?**", route => route.fulfill({ status: 200, contentType: "video/webm", body }));
+  await page.goto("/GodoffuryN/status/2120247287821529191");
+  const player = page.getByRole("region", { name: "Video player" }).first();
+  const video = player.locator("video");
+  await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect.poll(() => video.evaluate(el => el.duration)).toBeGreaterThan(10);
+  await player.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(player.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await player.getByRole("button", { name: "Pause", exact: true }).click();
+  await player.getByRole("button", { name: "Forward 5 seconds" }).click();
+  await expect.poll(() => video.evaluate(el => el.currentTime)).toBeGreaterThanOrEqual(5);
+  await player.getByRole("button", { name: "Back 5 seconds" }).click();
+  await expect.poll(() => video.evaluate(el => el.currentTime)).toBeLessThan(2);
+  await player.getByRole("slider", { name: "Video progress" }).fill("8");
+  await expect.poll(() => video.evaluate(el => el.currentTime)).toBeGreaterThanOrEqual(7.9);
+  await player.getByRole("combobox", { name: "Playback speed" }).selectOption("1.5");
+  await expect.poll(() => video.evaluate(el => el.playbackRate)).toBe(1.5);
+  await player.getByRole("slider", { name: "Volume", exact: true }).fill("0.4");
+  await expect.poll(() => video.evaluate(el => el.volume)).toBeCloseTo(0.4);
+  await player.getByRole("button", { name: "Mute", exact: true }).click();
+  await expect.poll(() => video.evaluate(el => el.muted)).toBe(true);
+  await player.getByRole("button", { name: "Unmute", exact: true }).click();
+  await expect.poll(() => video.evaluate(el => el.muted)).toBe(false);
+  await player.getByRole("button", { name: "Loop video" }).click();
+  await expect.poll(() => video.evaluate(el => el.loop)).toBe(true);
+  await player.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => video.evaluate(el => el.currentTime)).toBeLessThan(4);
+  await expect(player.getByRole("button", { name: "Fullscreen", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
+test("custom player handles unavailable video without removing the download link", async ({ page }) => {
+  await page.goto("/HoldingNuts_3D/status/2108712786863755502");
+  const player = page.getByRole("region", { name: "Video player" });
+  await expect(player.getByText("Video unavailable.", { exact: true })).toBeVisible();
+  await expect(player.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download GIF ↓" })).toHaveAttribute("href", /\/api\/gif/);
+  await page.goto("/HoldingNuts_3D/status/2108712786863755502/player");
+  await expect(page.getByRole("region", { name: "Video player" })).toBeVisible();
 });
