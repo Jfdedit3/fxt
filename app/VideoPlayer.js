@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "./Language";
 
 const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -21,6 +21,12 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   const [waiting, setWaiting] = useState(false), [error, setError] = useState(false);
   const [notice, setNotice] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === player.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
 
   function sync() {
     const el = video.current;
@@ -83,9 +89,9 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     video.current.load();
     void toggle();
   }
-  return <section ref={player} className={"fxtVideoPlayer " + className} tabIndex={0} aria-label={t("Video player")} onKeyDown={keys} onFullscreenChange={() => setFullscreen(document.fullscreenElement === player.current)}>
+  return <section ref={player} className={"fxtVideoPlayer " + className} tabIndex={0} aria-label={t("Video player")} onKeyDown={keys}>
     <div className="fxtVideoStage">
-      <video ref={video} className="fxtVideo" src={src} poster={poster} playsInline autoPlay={gif} muted={gif} loop={loop} preload={preload}
+      <video ref={video} className="fxtVideo" src={src} poster={poster} playsInline autoPlay={gif} muted={muted} loop={loop} preload={preload}
         aria-label={t("Post video")} onClick={toggle} onDoubleClick={toggleFullscreen}
         onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync} onSeeked={sync}
         onPlay={() => setPlaying(true)} onPlaying={() => { setPlaying(true); setWaiting(false); setError(false); }}
