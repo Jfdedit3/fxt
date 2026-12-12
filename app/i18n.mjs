@@ -1,4 +1,6 @@
 export const fr = {
+  "Public profile data provided by FxTwitter or vxTwitter. Information may be cached for up to 60 seconds.": "Données publiques du profil fournies par FxTwitter ou vxTwitter. Les informations peuvent être mises en cache pendant 60 secondes.",
+  "Recent public posts from vxTwitter. Older posts are not available through this source.": "Publications publiques récentes fournies par vxTwitter. Les publications plus anciennes ne sont pas disponibles via cette source.",
   "Full artist catalogue unavailable from Phixiv": "Catalogue complet indisponible via Phixiv",
   "Phixiv returns individual artworks, not artist catalogues. Open Pixiv to view the complete profile.": "Phixiv fournit les œuvres individuelles, pas le catalogue des artistes. Ouvrez Pixiv pour consulter le profil complet.",
   "Referenced artwork": "Œuvre de référence",
