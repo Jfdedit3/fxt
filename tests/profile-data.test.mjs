@@ -32,7 +32,7 @@ test("profile fetch distinguishes not found, outage and malformed accounts", asy
   assert.equal(invalid.state, "not-found"); assert.equal(called, false);
   const profile = await getProfile("Alice", async (url, options) => {
     assert.equal(url, "https://api.fxtwitter.com/2/profile/Alice");
-    assert.ok(options.signal); assert.equal(options.next.revalidate, 60);
+    assert.ok(options.signal); assert.equal(options.cache, "no-store"); assert.equal(options.next, undefined);
     return Response.json({ code: 200, user: { screen_name: "alice", name: "Alice" } });
   });
   assert.equal(profile.state, "ready");
@@ -118,4 +118,11 @@ test("profile identity can be recovered from media when profile and posts fail",
   assert.equal(result.state, "ready");
   assert.equal(result.user.screen_name, "alice");
   assert.equal(result.partial, true);
+});
+
+
+test("a confirmed empty timeline remains empty during a vxTwitter outage, but a 404 is ambiguous", async () => {
+  const withStatus = status => async url => new URL(url).hostname === "api.vxtwitter.com" ? new Response(null, { status: 503 }) : new Response(null, { status });
+  assert.equal((await getTimeline("alice", {}, withStatus(204))).state, "empty");
+  assert.equal((await getTimeline("alice", {}, withStatus(404))).state, "unavailable");
 });

@@ -144,7 +144,7 @@ async function fetchTimeline(username, options, fetcher) {
 async function readTimeline(username, options, fetcher) {
   const { result } = await fetchTimeline(username, options, fetcher);
   // A 404 here can mean an empty timeline, rather than a missing account.
-  if (result.state === "not-found") return { state: "empty", posts: [], nextCursor: null };
+  if (result.state === "not-found") return { state: "empty", posts: [], nextCursor: null, missingSource: true };
   if (result.state !== "ready" || !Array.isArray(result.data?.results)) return { state: "unavailable", posts: [], nextCursor: null };
   const posts = timelinePosts(result.data);
   const bottom = result.data?.cursor?.bottom;
@@ -157,7 +157,7 @@ async function readTimeline(username, options, fetcher) {
 // The media endpoint has its own cursor space. Only fall back on the first
 // page of Posts, and send subsequent pagination to the Media tab.
 export async function getTimeline(username, options = {}, fetcher = fetch) {
-  const timeline = await readTimeline(username, options, fetcher);
+  const { missingSource, ...timeline } = await readTimeline(username, options, fetcher);
   const { tab, cursor, userId } = profileOptions(options);
   if (timeline.state === "ready" || cursor) return timeline;
   if (timeline.state === "unavailable" && tab === "posts") {
@@ -167,7 +167,7 @@ export async function getTimeline(username, options = {}, fetcher = fetch) {
   if (tab === "replies") return timeline;
   const vx = await readVxProfile(username, fetcher, userId, true);
   if (vx.user?.protected) return { state: "protected", posts: [], nextCursor: null };
-  if (!vx.posts) return timeline.state === "empty" && vx.state === "unavailable" ? { state: "unavailable", posts: [], nextCursor: null } : timeline;
+  if (!vx.posts) return missingSource && vx.state === "unavailable" ? { state: "unavailable", posts: [], nextCursor: null } : timeline;
   const posts = tab === "media" ? vx.posts.filter(post => post.media?.all?.length) : vx.posts;
   return { state: posts.length ? "ready" : "empty", posts, nextCursor: null, sourceProvider: "vxTwitter" };
 }
