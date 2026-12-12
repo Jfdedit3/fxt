@@ -1,4 +1,5 @@
 import ImageGallery from "../ImageGallery";
+import VideoPlayer from "../VideoPlayer";
 import { T, LocalDate } from "../Language";
 import Link from "next/link";
 import AccountIdentity from "../AccountIdentity";
@@ -30,7 +31,7 @@ export default function FeedPost({ post }) {
       const poster = safeExternalUrl(thumbnailUrl(item));
       if (isVideo(item) && source && !mediaMimeType(item)) return <a className="detailLink" href={source} key={index} target="_blank" rel="noreferrer"><T>Open external video ↗</T></a>;
       if (isVideo(item) && source) return <div className="videoBlock" key={index}>
-        <video className="postMedia feedMedia" controls playsInline autoPlay={isGif(item)} loop={isGif(item)} muted={isGif(item)} controlsList={isGif(item) ? "nodownload" : undefined} preload="none" poster={poster || undefined} src={videoPlaybackUrl(source)} />
+        <VideoPlayer key={source} src={videoPlaybackUrl(source)} poster={poster || undefined} gif={isGif(item)} preload="none" className="fxtFeedPlayer" />
         {isGif(item) ? gifDownloadUrl(source) && <a className="mediaDownload" href={gifDownloadUrl(source, `fxt-${post.id}-${index + 1}.gif`)} download><T>Download GIF ↓</T></a> : videoDownloadUrl(source) && <a className="mediaDownload" href={videoDownloadUrl(source, `fxt-${post.id}-${index + 1}.mp4`)} download><T>Download MP4 ↓</T></a>}
       </div>;
       return null;
