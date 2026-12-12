@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import ffmpeg from "ffmpeg-static";
 import { test, expect } from "@playwright/test";
@@ -495,8 +497,21 @@ test("Download selects original X photos even in panel mode and saves one file o
 
 test("custom video player plays, seeks, changes speed and volume, and loops", async ({ page }) => {
   // Generate a tiny real video locally: no dependency on X or the public network.
-  const body = execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=96x64:r=5", "-t", "12", "-an", "-c:v", "libvpx", "-f", "webm", "pipe:1"]);
-  await page.route("**/api/video?**", route => route.fulfill({ status: 200, contentType: "video/webm", body }));
+  const folder = await mkdtemp(join(tmpdir(), "fxt-player-"));
+  let body;
+  try {
+    const file = join(folder, "fixture.webm");
+    execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=96x64:r=5", "-t", "12", "-an", "-c:v", "libvpx", file]);
+    body = await readFile(file);
+  } finally { await rm(folder, { recursive: true, force: true }); }
+  await page.route(/\/api\/video\?/, route => {
+    const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range || "");
+    const headers = { "accept-ranges": "bytes" };
+    if (!range) return route.fulfill({ status: 200, contentType: "video/webm", headers, body });
+    const start = Number(range[1]), end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+    if (start > end) return route.fulfill({ status: 416, headers: { "content-range": "bytes */" + body.length } });
+    return route.fulfill({ status: 206, contentType: "video/webm", headers: { ...headers, "content-range": "bytes " + start + "-" + end + "/" + body.length }, body: body.subarray(start, end + 1) });
+  });
   await page.goto("/GodoffuryN/status/2120247287821529191");
   const player = page.getByRole("region", { name: "Video player" }).first();
   const video = player.locator("video");
