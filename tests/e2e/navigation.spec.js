@@ -544,6 +544,7 @@ test("custom video player plays, seeks, changes speed and volume, and loops", as
 });
 
 test("custom player handles unavailable video without removing the download link", async ({ page }) => {
+  await page.route(/\/api\/video\?/, route => route.fulfill({ status: 503, body: "Video unavailable" }));
   await page.goto("/HoldingNuts_3D/status/2108712786863755502");
   const player = page.getByRole("region", { name: "Video player" });
   await expect(player.getByText("Video unavailable.", { exact: true })).toBeVisible();

@@ -19,7 +19,7 @@ export default async function PlayerPage({ params }) {
   if (!video) notFound();
   const download = video.gif ? gifDownloadUrl(video.url, `fxt-${username}-${id}.gif`) : videoDownloadUrl(video.url, `fxt-${username}-${id}.mp4`);
   return <main aria-label="Embedded video player" style={{ position: "fixed", inset: 0, background: "#000", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-    <VideoPlayer src={videoPlaybackUrl(video.url)} poster={video.poster || undefined} gif={video.gif} className="fxtEmbeddedPlayer" />
+    <VideoPlayer src={videoPlaybackUrl(video.url)} poster={video.poster || undefined} gif={video.gif} mediaId={id + ":embedded"} className="fxtEmbeddedPlayer" />
     {download && <a href={download} download style={{ position: "absolute", top: 8, left: 8, padding: "6px 10px", borderRadius: 8, background: "#000b", color: "white", fontSize: 12 }}>Download {video.gif ? "GIF" : "MP4"} ↓</a>}
     <Link href={`/${username}/status/${id}`} target="_blank" rel="noreferrer" style={{ position: "absolute", top: 8, right: 8, padding: "6px 10px", borderRadius: 8, background: "#000b", color: "white", fontSize: 12 }}>Open post ↗</Link>
   </main>;

@@ -108,3 +108,10 @@ footer { flex-wrap:wrap; gap:14px; }
 .fxtVideoPlayer:fullscreen .fxtVideo,.fxtEmbeddedPlayer .fxtVideo{height:100%;max-height:none;min-height:0;position:absolute;inset:0}
 @media(max-width:480px){.fxtVideoActions{gap:4px}.fxtVideoActions button{min-width:36px;min-height:40px;padding:4px 6px}.fxtVideoVolume{width:54px}.fxtVideoControls{padding:7px}.fxtVideoSpacer{display:none}.fxtVideoCenter{width:54px;height:54px}}
 @media(prefers-reduced-motion:reduce){.fxtVideoSpinner{animation:none}}
+
+.fxtVideoControls{transition:opacity .2s ease}
+.fxtVideoIdle .fxtVideoControls{opacity:0}
+.fxtVideoIdle:focus-within .fxtVideoControls,.fxtVideoIdle:hover .fxtVideoControls{opacity:1}
+.fxtVideoInfo{font-size:11px;color:#c5c8d8}
+@media (hover:none){.fxtVideoIdle:hover .fxtVideoControls{opacity:0}.fxtVideoIdle:focus-within .fxtVideoControls{opacity:1}}
+@media(prefers-reduced-motion:reduce){.fxtVideoControls{transition:none}}

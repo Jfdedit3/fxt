@@ -2,7 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "./Language";
 
-const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+const prefKey = "fxt-video-preferences";
+function readLocal(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function saveLocal(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Playback remains usable. */ } }
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function clock(value) {
   const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
   const hours = Math.floor(seconds / 3600);
@@ -11,7 +15,7 @@ function clock(value) {
   return hours ? hours + ":" + String(minutes).padStart(2, "0") + ":" + tail : minutes + ":" + tail;
 }
 
-export default function VideoPlayer({ src, poster, gif = false, preload = "metadata", className = "" }) {
+export default function VideoPlayer({ src, poster, gif = false, preload = "metadata", className = "", variants = [], mediaId = src }) {
   const { t } = useLanguage();
   const player = useRef(null), video = useRef(null);
   const [playing, setPlaying] = useState(false);
@@ -21,6 +25,71 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   const [waiting, setWaiting] = useState(false), [error, setError] = useState(false);
   const [notice, setNotice] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
+  const [quality, setQuality] = useState("auto"), [actualSize, setActualSize] = useState("");
+  const [autoNext, setAutoNext] = useState(false), [controlsVisible, setControlsVisible] = useState(true);
+  const [dataSaver, setDataSaver] = useState(false);
+  const hideTimer = useRef(null), tap = useRef({ time: 0, side: "" }), pendingPosition = useRef(null), resume = useRef(null);
+  const source = quality === "auto" ? src : variants.find(v => v.src === quality)?.src || src;
+  const positionKey = "fxt-position:" + mediaId;
+  useEffect(() => {
+    const el = video.current;
+    const prefs = readLocal(prefKey, {});
+    if (typeof prefs.volume === "number") el.volume = clamp(prefs.volume, 0, 1);
+    if (rates.includes(prefs.rate)) el.playbackRate = prefs.rate;
+    if (!gif && typeof prefs.muted === "boolean") el.muted = prefs.muted;
+    resume.current = readLocal(positionKey, null);
+    const apply = () => setDataSaver(document.documentElement.dataset.dataSaver === "true");
+    apply(); window.addEventListener("fxt-settings", apply);
+    // A media error can happen before React attaches its event handlers.
+    if (el.error) setError(true);
+    return () => { window.removeEventListener("fxt-settings", apply); clearTimeout(hideTimer.current); };
+  }, [gif, positionKey]);
+
+  function reveal() {
+    setControlsVisible(true);
+    clearTimeout(hideTimer.current);
+    if (video.current && !video.current.paused) hideTimer.current = setTimeout(() => setControlsVisible(false), 3500);
+  }
+  function persist() {
+    const el = video.current;
+    if (el) saveLocal(prefKey, { volume: el.volume, muted: el.muted, rate: el.playbackRate });
+  }
+  function metadata() {
+    const el = video.current;
+    sync();
+    setActualSize(el.videoWidth && el.videoHeight ? el.videoWidth + "×" + el.videoHeight : "");
+    const saved = pendingPosition.current ?? resume.current;
+    pendingPosition.current = null; resume.current = null;
+    if (!gif && Number.isFinite(saved) && saved > 0 && saved < el.duration - 1) el.currentTime = saved;
+  }
+  function changeQuality(value) {
+    const el = video.current;
+    pendingPosition.current = el.currentTime;
+    const wasPlaying = !el.paused;
+    setError(false); setNotice(""); setQuality(value);
+    if (wasPlaying) el.addEventListener("loadedmetadata", () => { el.play().catch(() => {}); }, { once: true });
+  }
+  function finish() {
+    setPlaying(false); setControlsVisible(true);
+    saveLocal(positionKey, 0);
+    if (autoNext && !loop) {
+      const videos = [...document.querySelectorAll(".fxtVideo")];
+      const next = videos[videos.indexOf(video.current) + 1];
+      if (next) { next.scrollIntoView({ block: "nearest" }); next.play().catch(() => {}); }
+    }
+  }
+  function videoTap(event) {
+    if (event.pointerType === "touch") {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const side = event.clientX < bounds.left + bounds.width / 2 ? "left" : "right";
+      if (Date.now() - tap.current.time < 320 && tap.current.side === side) {
+        tap.current = { time: 0, side: "" };
+        seek(video.current.currentTime + (side === "left" ? -10 : 10)); reveal(); return;
+      }
+      tap.current = { time: Date.now(), side };
+      reveal();
+    }
+  }
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === player.current);
@@ -86,19 +155,21 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   }
   function retry() {
     setError(false); setNotice(""); setWaiting(true);
-    video.current.load();
+    const el = video.current;
+    if (Number.isFinite(el.currentTime)) pendingPosition.current = el.currentTime;
+    el.load();
     void toggle();
   }
-  return <section ref={player} className={"fxtVideoPlayer " + className} tabIndex={0} aria-label={t("Video player")} onKeyDown={keys}>
+  return <section ref={player} className={"fxtVideoPlayer " + className + (playing && !controlsVisible ? " fxtVideoIdle" : "")} onPointerMove={reveal} onFocusCapture={reveal} tabIndex={0} aria-label={t("Video player")} onKeyDown={keys}>
     <div className="fxtVideoStage">
-      <video ref={video} className="fxtVideo" src={src} poster={poster} playsInline autoPlay={gif} muted={muted} loop={loop} preload={preload}
-        aria-label={t("Post video")} onClick={toggle} onDoubleClick={toggleFullscreen}
-        onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync} onSeeked={sync}
-        onPlay={() => setPlaying(true)} onPlaying={() => { setPlaying(true); setWaiting(false); setError(false); }}
-        onPause={() => { setPlaying(false); setWaiting(false); }} onEnded={() => setPlaying(false)}
+      <video ref={video} className="fxtVideo" src={source} poster={poster} playsInline autoPlay={gif && !dataSaver} muted={muted} loop={loop} preload={dataSaver ? "none" : preload}
+        aria-label={t("Post video")} onClick={toggle} onPointerUp={videoTap} onDoubleClick={event => { if (!event.nativeEvent.sourceCapabilities?.firesTouchEvents) void toggleFullscreen(); }}
+        onLoadedMetadata={metadata} onDurationChange={sync} onTimeUpdate={() => { sync(); if (!gif && Math.floor(video.current.currentTime) % 5 === 0) saveLocal(positionKey, video.current.currentTime); }} onSeeked={sync}
+        onPlay={() => { setPlaying(true); reveal(); if (!gif) document.querySelectorAll(".fxtVideo").forEach(el => { if (el !== video.current) el.pause(); }); }} onPlaying={() => { setPlaying(true); setWaiting(false); setError(false); }}
+        onPause={() => { setPlaying(false); setWaiting(false); setControlsVisible(true); if (!gif) saveLocal(positionKey, video.current.currentTime); }} onEnded={finish}
         onWaiting={() => setWaiting(true)} onCanPlay={() => setWaiting(false)}
-        onVolumeChange={event => { setVolume(event.currentTarget.volume); setMuted(event.currentTarget.muted); }}
-        onRateChange={event => setRate(event.currentTarget.playbackRate)}
+        onVolumeChange={event => { setVolume(event.currentTarget.volume); setMuted(event.currentTarget.muted); persist(); }}
+        onRateChange={event => { setRate(event.currentTarget.playbackRate); persist(); }}
         onError={() => { setError(true); setWaiting(false); setPlaying(false); }} />
       {!playing && !error && <button className="fxtVideoCenter" type="button" aria-label={t("Play video")} onClick={toggle}>▶</button>}
       {waiting && playing && !error && <span className="fxtVideoSpinner" role="status" aria-label={t("Buffering video")} />}
@@ -115,10 +186,13 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
         <button type="button" aria-label={t(muted ? "Unmute" : "Mute")} title={t(muted ? "Unmute" : "Mute")} onClick={() => { if (video.current.muted && video.current.volume === 0) video.current.volume = 1; video.current.muted = !video.current.muted; }}>{muted || volume === 0 ? "🔇" : "🔊"}</button>
         <input className="fxtVideoVolume" type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} aria-label={t("Volume")} onChange={event => sound(Number(event.target.value))} />
         <select aria-label={t("Playback speed")} title={t("Playback speed")} value={rate} onChange={event => changeRate(Number(event.target.value))}>{rates.map(value => <option key={value} value={value}>{value}×</option>)}</select>
+        {variants.length > 1 && <select aria-label={t("Video quality")} value={quality} onChange={event => changeQuality(event.target.value)}><option value="auto">{t("Auto")}</option>{variants.map(v => <option key={v.src} value={v.src}>{v.label}</option>)}</select>}
+        <button type="button" aria-label={t("Autoplay next")} title={t("Autoplay next")} aria-pressed={autoNext} onClick={() => setAutoNext(value => !value)}>⏭</button>
         <button type="button" aria-label={t("Loop video")} title={t("Loop video")} aria-pressed={loop} onClick={() => setLoop(value => !value)}>↻</button>
         <button type="button" aria-label={t("Picture-in-picture")} title={t("Picture-in-picture")} onClick={pip}>▣</button>
         <button type="button" aria-label={t(fullscreen ? "Exit fullscreen" : "Fullscreen")} title={t(fullscreen ? "Exit fullscreen" : "Fullscreen")} onClick={toggleFullscreen}>⛶</button>
       </div>
+      {(actualSize || quality !== "auto") && <small className="fxtVideoInfo">{actualSize}{quality !== "auto" && variants.find(v => v.src === quality)?.bitrate ? " · " + Math.round(variants.find(v => v.src === quality).bitrate / 1000) + " kb/s" : ""}</small>}
       {notice && <p className="fxtVideoNotice" role="status">{t(notice)}</p>}
     </div>
   </section>;

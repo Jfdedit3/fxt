@@ -150,3 +150,19 @@ export function gifDownloadUrl(value, filename = "fxt-animation.gif") {
   return `/api/gif?${new URLSearchParams({ url: safe, filename: name })}`;
 }
 
+
+export function videoVariants(item) {
+  const values = [...(Array.isArray(item?.formats) ? item.formats : []), ...(Array.isArray(item?.video_info?.variants) ? item.video_info.variants : []), { url: mediaUrl(item), width: item?.width, height: item?.height }];
+  const seen = new Set();
+  return values.flatMap(format => {
+    const url = safeExternalUrl(format?.url);
+    if (!url || !/\.(mp4|webm|m3u8)$/i.test(new URL(url).pathname) || ["hevc", "h265", "av1"].includes(format.codec)) return [];
+    const src = videoPlaybackUrl(url);
+    if (seen.has(src)) return [];
+    seen.add(src);
+    const dims = new URL(url).pathname.match(/\/(\d{2,5})x(\d{2,5})\//);
+    const height = Number(format.height || dims?.[2]), bitrate = Number(format.bitrate);
+    const label = height > 0 ? height + "p" : bitrate > 0 ? Math.round(bitrate / 1000) + " kb/s" : /\.m3u8$/i.test(new URL(url).pathname) ? "HLS" : new URL(url).pathname.split(".").pop().toUpperCase();
+    return [{ src, label, ...(bitrate > 0 ? { bitrate } : {}) }];
+  });
+}

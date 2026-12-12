@@ -11,7 +11,7 @@ import CopyLinkButton from "./CopyLinkButton";
 import { discordMetadata } from "../../../discord-head.mjs";
 import AccountIdentity from "../../../AccountIdentity";
 import { getPostResult, validParams } from "../../../post-data.mjs";
-import { mediaOf, mediaUrl, mediaMimeType, isGif, isVideo, thumbnailUrl, previewImage, previewVideo, gifDownloadUrl, videoDownloadUrl, videoPlaybackUrl } from "../../../post-media.mjs";
+import { mediaOf, mediaUrl, mediaMimeType, isGif, isVideo, thumbnailUrl, previewImage, previewVideo, gifDownloadUrl, videoDownloadUrl, videoPlaybackUrl, videoVariants } from "../../../post-media.mjs";
 import PostDetails, { AuthorDetails, PostContext, PostStatistics } from "./PostDetails";
 import { metadataDescription, postText, safeExternalUrl } from "../../../post-info.mjs";
 
@@ -121,7 +121,7 @@ export default async function PostPage({ params }) {
           if (isVideo(item) && playbackSource) {
             return (
               <div className="videoBlock" key={index}>
-                <VideoPlayer key={playbackSource} src={playbackSource} poster={poster || undefined} gif={isGif(item)} />
+                <VideoPlayer key={playbackSource} src={playbackSource} poster={poster || undefined} gif={isGif(item)} variants={videoVariants(item)} mediaId={String(post.id) + ":" + index} />
                 {isGif(item) ? gifDownloadUrl(source) && <a className="mediaDownload" href={gifDownloadUrl(source, `fxt-${username}-${id}-${index + 1}.gif`)} download><T>Download GIF ↓</T></a> : videoDownloadUrl(source) && <a className="mediaDownload" href={videoDownloadUrl(source, `fxt-${username}-${id}-${index + 1}.mp4`)} download><T>Download MP4 ↓</T></a>}
               </div>
             );
