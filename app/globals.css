@@ -79,3 +79,32 @@ footer { flex-wrap:wrap; gap:14px; }
 
 .pixivRestriction{border:1px solid #aa874b66;border-radius:12px;background:#a77b2512;padding:14px 16px;margin:18px 0;color:var(--text);font-size:13px;line-height:1.6}.pixivRestriction strong{color:#f2d89d}.pixivRestriction p{margin:8px 0;color:var(--muted)}.pixivRestriction a{color:var(--cyan);display:inline-block;margin:4px 16px 0 0}.pixivSeriesGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.pixivSeriesCard .pixivWorkImage{aspect-ratio:782/410}.pixivSeriesCard .pixivWorkTitle strong{white-space:normal;overflow-wrap:anywhere;line-height:1.5}@media(max-width:650px){.pixivSeriesGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+/* Native video decoding with Fxt's own responsive controls. */
+.fxtVideoPlayer{width:100%;min-width:0;background:#0b0c14;border:1px solid #ffffff20;border-radius:14px;overflow:hidden;color:#f4f5ff;outline-offset:3px}
+.fxtVideoStage{position:relative;display:grid;place-items:center;background:#000;min-height:110px}
+.fxtVideo{display:block;width:100%;max-height:70vh;min-height:110px;object-fit:contain;cursor:pointer}
+.fxtFeedPlayer .fxtVideo{max-height:480px}
+.fxtVideoCenter{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border:1px solid #ffffff70;background:#121321c9;color:white;width:60px;height:60px;border-radius:50%;font-size:23px;cursor:pointer;box-shadow:0 6px 25px #0007}
+.fxtVideoControls{padding:9px 10px 10px;background:linear-gradient(180deg,#171927,#0e101b);display:grid;gap:6px;min-width:0}
+.fxtVideoActions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+.fxtVideoActions button,.fxtVideoActions select,.fxtVideoError button{font:inherit;color:#f4f5ff;background:#ffffff0b;border:1px solid #ffffff14;border-radius:8px;cursor:pointer;min-height:36px;padding:5px 8px;line-height:1.2}
+.fxtVideoActions select{color-scheme:dark;max-width:76px;font-size:12px}
+.fxtVideoActions button{min-width:34px;font-size:15px}
+.fxtVideoActions button:hover,.fxtVideoActions select:hover,.fxtVideoActions button[aria-pressed=true]{color:#70e1f5;border-color:#70e1f5}
+.fxtVideoActions button:disabled{opacity:.4;cursor:default}
+.fxtVideoPlayer :focus-visible{outline:2px solid #70e1f5;outline-offset:2px}
+.fxtVideoSeek,.fxtVideoVolume{accent-color:#70e1f5;cursor:pointer;margin:0}
+.fxtVideoSeek{width:100%;height:22px}
+.fxtVideoVolume{width:64px;max-width:18%;height:30px}
+.fxtVideoTime{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#c5c8d8}
+.fxtVideoSpacer{flex:1}
+.fxtVideoSpinner{position:absolute;width:34px;height:34px;border:3px solid #ffffff55;border-top-color:#70e1f5;border-radius:50%;animation:fxtVideoSpin .8s linear infinite;pointer-events:none}
+@keyframes fxtVideoSpin{to{transform:rotate(360deg)}}
+.fxtVideoError{position:absolute;inset:0;display:flex;gap:12px;align-items:center;justify-content:center;flex-direction:column;background:#000c;font-size:13px;text-align:center;padding:12px}
+.fxtVideoNotice{margin:0;color:#d4d7e9;font-size:12px}
+.fxtVideoPlayer:fullscreen,.fxtEmbeddedPlayer{width:100%;height:100%;max-width:none;display:flex;flex-direction:column;background:#000;border:0;border-radius:0}
+.fxtVideoPlayer:fullscreen .fxtVideoStage,.fxtEmbeddedPlayer .fxtVideoStage{flex:1;min-height:0}
+.fxtVideoPlayer:fullscreen .fxtVideo,.fxtEmbeddedPlayer .fxtVideo{height:100%;max-height:none;min-height:0;position:absolute;inset:0}
+@media(max-width:480px){.fxtVideoActions{gap:4px}.fxtVideoActions button{min-width:36px;min-height:40px;padding:4px 6px}.fxtVideoVolume{width:54px}.fxtVideoControls{padding:7px}.fxtVideoSpacer{display:none}.fxtVideoCenter{width:54px;height:54px}}
+@media(prefers-reduced-motion:reduce){.fxtVideoSpinner{animation:none}}
