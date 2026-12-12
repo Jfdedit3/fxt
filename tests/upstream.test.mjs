@@ -74,3 +74,25 @@ test("post lookup distinguishes mixed failures from unanimous not found", async 
   assert.equal(wrong.state, "unavailable");
   assert.equal((await getPostResult("alice", post.id, async () => new Response(null, { status: 404 }))).state, "not-found");
 });
+
+test("vxTwitter recovers public profile and latest posts when FxTwitter returns 404", async () => {
+  const vx = { id: 123456, screen_name: "Alice", name: "Alice", profile_image_url: "https://pbs.twimg.com/profile_images/avatar.jpg", followers_count: 7, following_count: 3, tweet_count: 20, protected: false };
+  const entry = { tweetID: post.id, user_screen_name: "Alice", user_name: "Alice", text: "Recovered post", media_extended: [{ type: "image", url: "https://pbs.twimg.com/media/photo.jpg" }] };
+  const fetcher = async url => url.startsWith("https://api.vxtwitter.com/") ? Response.json({ ...vx, ...(url.includes("with_tweets") ? { latest_tweets: [entry, { ...entry, user_screen_name: "Other" }] } : {}) }) : new Response(null, { status: 404 });
+  const result = await getProfile("alice", fetcher);
+  assert.equal(result.state, "ready");
+  assert.equal(result.user.followers, 7);
+  const feed = await getTimeline("alice", {}, fetcher);
+  assert.equal(feed.sourceProvider, "vxTwitter");
+  assert.equal(feed.posts.length, 1);
+  assert.equal(feed.nextCursor, null);
+  const media = await getTimeline("alice", { tab: "media" }, fetcher);
+  assert.equal(media.posts.length, 1);
+});
+
+test("vxTwitter profile fallback rejects mismatched authors and respects protected accounts", async () => {
+  const fetcher = async url => url.startsWith("https://api.vxtwitter.com/") ? Response.json({ screen_name: "Alice", name: "Alice", protected: true, latest_tweets: [{ tweetID: post.id, user_screen_name: "Alice" }] }) : new Response(null, { status: 404 });
+  assert.equal((await getProfile("bob", fetcher)).state, "unavailable");
+  assert.equal((await getProfile("alice", fetcher)).user.protected, true);
+  assert.equal((await getTimeline("alice", {}, fetcher)).state, "protected");
+});
