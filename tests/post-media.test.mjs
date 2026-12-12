@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isGif, isVideo, mediaOf, previewImage, previewVideo, thumbnailUrl, videoDownloadUrl, videoPlaybackUrl } from "../app/post-media.mjs";
+import { isGif, isVideo, mediaOf, previewImage, previewVideo, thumbnailUrl, videoDownloadUrl, videoPlaybackUrl, videoVariants, mediaUrl } from "../app/post-media.mjs";
 
 test("shared media keeps every photo and prefers the album mosaic for previews", () => {
   const photos = [1, 2, 3].map(id => ({ id: "reused", type: "photo", url: `https://pbs.twimg.com/media/${id}.jpg` }));
@@ -75,4 +75,16 @@ test("legacy animated GIFs select the MP4 variant rather than the JPEG poster", 
   const post = { extended_entities: { media: [item] } };
   assert.equal(previewVideo(post).url, "https://video.twimg.com/tweet_video/a.mp4");
   assert.equal(previewImage(post), "https://pbs.twimg.com/thumbnail.jpg");
+});
+
+
+test("quality choices expose only actual formats and retain an HLS-only stream", () => {
+  const item = { type: "video", formats: [
+    { url: "https://video.twimg.com/ext_tw_video/320x180/a.mp4", bitrate: 250000 },
+    { url: "https://video.twimg.com/ext_tw_video/1280x720/a.mp4", bitrate: 2000000 },
+    { url: "https://video.twimg.com/ext_tw_video/a.m3u8" },
+    { url: "https://video.twimg.com/ext_tw_video/1920x1080/hevc.mp4", codec: "hevc" }
+  ] };
+  assert.deepEqual(videoVariants(item).map(v => v.label), ["180p","720p","HLS"]);
+  assert.equal(mediaUrl({ type:"video", media_url_https:"https://pbs.twimg.com/poster.jpg", formats:[{url:"https://video.twimg.com/a.m3u8"}] }), "https://video.twimg.com/a.m3u8");
 });

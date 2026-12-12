@@ -38,7 +38,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     if (!hls) return;
     const el = video.current;
     let active = true;
-    if (el.canPlayType("application/vnd.apple.mpegurl")) { el.src = source; return () => { el.removeAttribute("src"); el.load(); }; }
+    if (el.canPlayType("application/vnd.apple.mpegurl")) { el.src = source; if (reload > 0) el.play().catch(() => {}); return () => { el.removeAttribute("src"); el.load(); }; }
     import("hls.js").then(({ default: Hls }) => {
       if (!active) return;
       if (!Hls.isSupported()) { setError(true); return; }

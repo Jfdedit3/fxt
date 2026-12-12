@@ -48,7 +48,8 @@ export function mediaUrl(item) {
   });
   const score = format => ((format.content_type === "video/mp4" || format.container === "mp4" || /\.mp4(?:\?|$)/i.test(format.url)) ? 1e12 : 0) + (Number.isFinite(Number(format.bitrate)) ? Number(format.bitrate) : 0);
   playable.sort((a, b) => score(b) - score(a));
-  return safeExternalUrl(playable[0]?.url) || direct;
+  const hls = formats.find(format => { const url = safeExternalUrl(format?.url); return url && /\.m3u8$/i.test(new URL(url).pathname); });
+  return safeExternalUrl(playable[0]?.url) || (direct && /\.(mp4|webm|m3u8)$/i.test(new URL(direct).pathname) ? direct : null) || safeExternalUrl(hls?.url) || direct;
 }
 
 export function mediaMimeType(item) {
@@ -113,7 +114,7 @@ export function previewVideo(post) {
     url: safeExternalUrl(mediaUrl(item)),
     type: mediaMimeType(item),
     width: dimension(item.width, 640), height: dimension(item.height, 360),
-    poster: safeExternalUrl(thumbnailUrl(item)), gif: isGif(item), variants: videoVariants(item)
+    poster: safeExternalUrl(thumbnailUrl(item)), gif: isGif(item)
   };
 }
 

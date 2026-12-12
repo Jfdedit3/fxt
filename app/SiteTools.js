@@ -21,7 +21,7 @@ export default function SiteTools() {
     const sync = () => { const value = load(); setSettings(value); apply(value); };
     const prompt = event => { event.preventDefault(); setInstall(event); };
     window.addEventListener("storage", sync); window.addEventListener("beforeinstallprompt", prompt);
-    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("/sw.js").catch(() => {});
     return () => { window.removeEventListener("storage", sync); window.removeEventListener("beforeinstallprompt", prompt); };
   }, []);
   const change = patch => setSettings(update(value => ({ ...value, ...patch })));

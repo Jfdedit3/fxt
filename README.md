@@ -139,3 +139,12 @@ The image relay allows only HTTPS image paths on `i.pximg.net` or Phixiv's image
 
 
 
+
+
+## Release validation and enhanced player
+
+- Chromium runs the full regression suite; Firefox and WebKit run a focused compatibility check via `npm run test:cross-browser`. All dependency advisories are reported in CI; the production audit remains a required check.
+- Before merging changes to `main`, require the GitHub Actions `Validate / checks` check in GitHub Settings → Rules → Rulesets (or branch protection). In Vercel, keep the production branch on `main` and configure required deployment checks if available on the project's plan. This repository cannot enforce account-level Vercel or GitHub settings by itself. Do not merge a failing PR.
+- X video controls include source quality choices (only when real alternatives exist), HLS via native support or bundled hls.js (source CORS and browser codecs still apply), speed up to 4×, seek, loop, PiP, fullscreen, keyboard and touch gestures, optional next-video playback, and local playback preferences. YouTube retains its official embedded player.
+- Theme, local favorites, opt-in history, and video data-saver settings are stored only in the browser. The PWA has a manifest and an offline navigation message; it does not persist post or video data offline. Profile search filters the currently fetched page, not all posts on X. Multi-video MP4 ZIPs are capped at 128 MiB.
+- Optional distributed request limits: set server-only `FXT_REDIS_REST_URL` (HTTPS Upstash-compatible Redis REST endpoint) and `FXT_REDIS_REST_TOKEN` (secret) in Vercel. When absent or unavailable, the original local per-instance limits apply. This integrates the video, GIF, image and health endpoints; local concurrency remains per instance. Use a provider firewall for additional protection.
