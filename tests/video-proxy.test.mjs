@@ -26,10 +26,19 @@ test("client cancellation reaches the upstream request", async t => {
   assert.equal(signal.aborted, true);
 });
 
-test("stalled upstream headers time out instead of holding a slot forever", async t => {
+test("stalled upstream headers time out instead of holding a slot forever", { timeout: 5000 }, async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.mock.method(globalThis, "fetch", (_url, options) => new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true })));
+  const started = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", (url, options) => {
+    // Ignore any optional Redis rate-limit request; only advance the video timer.
+    if (url !== source) return Promise.resolve(new Response(null, { status: 503 }));
+    return new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      started.resolve();
+    });
+  });
   const response = GET(new Request(url));
+  await started.promise;
   t.mock.timers.tick(8001);
   assert.equal((await response).status, 504);
 });
