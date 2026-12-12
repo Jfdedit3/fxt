@@ -23,7 +23,7 @@ jobs:
       - run: npm run test:cross-browser
       - name: Audit all dependencies (report)
         if: ${{ !cancelled() }}
-        run: npm audit --json || true
+        run: npm audit --json --audit-level=critical
       - name: Audit production dependencies
         if: ${{ !cancelled() }}
         run: npm audit --omit=dev

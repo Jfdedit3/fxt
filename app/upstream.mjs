@@ -1,11 +1,11 @@
-export async function fetchApi(url, fetcher = fetch) {
+async function requestApi(url, fetcher) {
   let last = { state: "unavailable", data: null };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetcher(url, {
         headers: { Accept: "application/json", "User-Agent": "FxtPreview/1.0 (+https://fxt-pi.vercel.app)" },
         signal: AbortSignal.timeout(4500),
-        ...(process.env.FXT_E2E === "1" ? { cache: "no-store" } : { next: { revalidate: 60 } })
+        cache: "no-store"
       });
       if (response.status === 204) return { state: "ready", data: { results: [] } };
       if (response.status === 400) { await response.body?.cancel(); return { state: "invalid", data: null }; }
@@ -24,4 +24,32 @@ export async function fetchApi(url, fetcher = fetch) {
     } catch { last = { state: "unavailable", data: null }; }
   }
   return last;
+}
+
+
+// Cache successful public API responses only; deduplicate concurrent requests.
+// No false 404, 429, network error or malformed JSON is persisted.
+export function createPublicApiCache(now = Date.now, ttl = 60000, max = 256) {
+  const values = new Map(), pending = new Map();
+  return async function cached(key, load) {
+    const saved = values.get(key);
+    if (saved && saved.until > now()) return saved.result;
+    if (saved) values.delete(key);
+    if (pending.has(key)) return pending.get(key);
+    if (pending.size >= max) return load();
+    const promise = Promise.resolve().then(load).then(result => {
+      if (result.state === "ready") {
+        if (values.size >= max) values.delete(values.keys().next().value);
+        values.set(key, { result, until: now() + ttl });
+      }
+      return result;
+    }).finally(() => pending.delete(key));
+    pending.set(key, promise);
+    return promise;
+  };
+}
+const publicCache = createPublicApiCache();
+export async function fetchApi(url, fetcher = fetch) {
+  if (fetcher !== fetch || process.env.FXT_E2E === "1") return requestApi(url, fetcher);
+  return publicCache(url, () => requestApi(url, fetcher));
 }

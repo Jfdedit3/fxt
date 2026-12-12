@@ -27,7 +27,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   const [fullscreen, setFullscreen] = useState(false);
   const [quality, setQuality] = useState("auto"), [actualSize, setActualSize] = useState("");
   const [autoNext, setAutoNext] = useState(false), [controlsVisible, setControlsVisible] = useState(true);
-  const [dataSaver, setDataSaver] = useState(false);
+  const [dataSaver, setDataSaver] = useState(false), [settingsReady, setSettingsReady] = useState(false);
   const hideTimer = useRef(null), touchTimer = useRef(null), tap = useRef({ time: 0, side: "" }), pendingPosition = useRef(null), resume = useRef(null);
   const source = quality === "auto" ? src : variants.find(v => v.src === quality)?.src || src;
   const positionKey = "fxt-position:" + mediaId;
@@ -35,10 +35,10 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   const [reload, setReload] = useState(0);
   const hlsInstance = useRef(null);
   useEffect(() => {
-    if (!hls) return;
+    if (!hls) { const el = video.current; if (source && el.getAttribute("src") !== source) el.src = source; return; }
     const el = video.current;
     let active = true;
-    if (el.canPlayType("application/vnd.apple.mpegurl")) { el.src = source; if (reload > 0) el.play().catch(() => {}); return () => { el.removeAttribute("src"); el.load(); }; }
+    if (el.canPlayType("application/vnd.apple.mpegurl")) { el.src = source; if (reload > 0) el.play().catch(() => {}); return () => { if (el.getAttribute("src") === source) { el.removeAttribute("src"); el.load(); } }; }
     import("hls.js").then(({ default: Hls }) => {
       if (!active) return;
       if (!Hls.isSupported()) { setError(true); return; }
@@ -58,7 +58,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
     if (!gif && typeof prefs.muted === "boolean") el.muted = prefs.muted;
     resume.current = readLocal(positionKey, null);
     const apply = () => setDataSaver(document.documentElement.dataset.dataSaver === "true");
-    apply(); window.addEventListener("fxt-settings", apply);
+    apply(); setSettingsReady(true); window.addEventListener("fxt-settings", apply);
     // A media error can happen before React attaches its event handlers.
     if (el.error) setError(true);
     if (el.readyState >= 1) { setDuration(Number.isFinite(el.duration) ? el.duration : 0); if (!gif && Number.isFinite(resume.current) && resume.current > 0 && resume.current < el.duration - 1) el.currentTime = resume.current; resume.current = null; }
@@ -187,7 +187,7 @@ export default function VideoPlayer({ src, poster, gif = false, preload = "metad
   }
   return <section ref={player} className={"fxtVideoPlayer " + className + (playing && !controlsVisible ? " fxtVideoIdle" : "")} onPointerMove={reveal} onFocusCapture={reveal} tabIndex={0} aria-label={t("Video player")} onKeyDown={keys}>
     <div className="fxtVideoStage">
-      <video ref={video} className="fxtVideo" src={hls ? undefined : source} poster={poster} playsInline autoPlay={gif && !dataSaver} muted={muted} loop={loop} preload={dataSaver ? "none" : preload}
+      <video ref={video} className="fxtVideo" src={hls ? undefined : source} poster={poster} playsInline autoPlay={gif && settingsReady && !dataSaver} muted={muted} loop={loop} preload={!settingsReady || dataSaver ? "none" : preload}
         aria-label={t("Post video")} onClick={event => { if (!event.nativeEvent.sourceCapabilities?.firesTouchEvents && Date.now() - tap.current.time > 400) void toggle(); }} onPointerUp={videoTap} onDoubleClick={event => { if (!event.nativeEvent.sourceCapabilities?.firesTouchEvents) void toggleFullscreen(); }}
         onLoadedMetadata={metadata} onDurationChange={sync} onTimeUpdate={() => { sync(); if (!gif && Math.floor(video.current.currentTime) % 5 === 0) saveLocal(positionKey, video.current.currentTime); }} onSeeked={sync}
         onPlay={() => { setPlaying(true); reveal(); if (!gif) document.querySelectorAll(".fxtVideo").forEach(el => { if (el !== video.current) el.pause(); }); }} onPlaying={() => { setPlaying(true); setWaiting(false); setError(false); }}
