@@ -2,6 +2,7 @@ import { localPostUrl, profilePath } from "./post-info.mjs";
 
 import { fetchApi } from "./upstream.mjs";
 import { getPostResult } from "./post-data.mjs";
+import { normalizeVxPost } from "./vx-post.mjs";
 import { normalizeAuthor, normalizePost } from "./post-schema.mjs";
 
 const API_BASE = "https://api.fxtwitter.com";
@@ -52,6 +53,26 @@ function matchingAuthor(value, username, userId) {
   return author;
 }
 
+// vxTwitter's public user endpoint has no documented cursor or tab pagination.
+async function readVxProfile(username, fetcher, userId, withTweets = false) {
+  const result = await fetchApi(`https://api.vxtwitter.com/${encodeURIComponent(username)}${withTweets ? "?with_tweets=true" : ""}`, fetcher);
+  if (result.state !== "ready") return { state: result.state, user: null, posts: null };
+  const data = result.data;
+  const id = typeof data.id === "string" && validId(data.id) ? data.id :
+    Number.isSafeInteger(data.id) && data.id > 0 ? String(data.id) : undefined;
+  const user = matchingAuthor({
+    screen_name: data.screen_name, name: data.name, id,
+    avatar_url: data.profile_image_url, description: data.description,
+    location: data.location, followers: data.followers_count,
+    following: data.following_count, statuses: data.tweet_count,
+    joined: data.created_at, protected: data.protected === true
+  }, username, userId);
+  if (!user) return { state: "unavailable", user: null, posts: null };
+  const posts = !user.protected && Array.isArray(data.latest_tweets) ?
+    timelinePosts({ results: data.latest_tweets.map(item => normalizeVxPost(item, item?.tweetID)).filter(post => post && matchingAuthor(post.author, username, userId)) }) : null;
+  return { state: "ready", user, posts };
+}
+
 export async function getProfile(username, fetcher = fetch, userId, postId) {
   if (!profilePath(username)) return { state: "not-found", user: null };
   const states = [];
@@ -68,6 +89,10 @@ export async function getProfile(username, fetcher = fetch, userId, postId) {
   if (validId(userId)) endpoints.unshift(`${API_BASE}/2/profile/id:${userId}`);
   const secondary = (await Promise.all(endpoints.map(readProfile))).find(Boolean);
   if (secondary) return secondary;
+
+  const vx = await readVxProfile(username, fetcher, userId);
+  states.push(vx.state);
+  if (vx.user) return { state: "ready", user: vx.user };
 
   // Profile endpoints can all return 404 even while a public status still works.
   // Fetch the referenced post server-side; never accept author data supplied by the URL.
@@ -135,7 +160,16 @@ async function readTimeline(username, options, fetcher) {
 // page of Posts, and send subsequent pagination to the Media tab.
 export async function getTimeline(username, options = {}, fetcher = fetch) {
   const timeline = await readTimeline(username, options, fetcher);
-  if (timeline.state !== "unavailable" || profileOptions(options).tab !== "posts" || profileOptions(options).cursor) return timeline;
-  const media = await readTimeline(username, { ...options, tab: "media", cursor: null }, fetcher);
-  return media.state === "ready" ? { ...media, sourceTab: "media" } : timeline;
+  const { tab, cursor, userId } = profileOptions(options);
+  if (timeline.state === "ready" || cursor) return timeline;
+  if (timeline.state === "unavailable" && tab === "posts") {
+    const media = await readTimeline(username, { ...options, tab: "media", cursor: null }, fetcher);
+    if (media.state === "ready") return { ...media, sourceTab: "media" };
+  }
+  if (tab === "replies") return timeline;
+  const vx = await readVxProfile(username, fetcher, userId, true);
+  if (vx.user?.protected) return { state: "protected", posts: [], nextCursor: null };
+  if (!vx.posts) return timeline;
+  const posts = tab === "media" ? vx.posts.filter(post => post.media?.all?.length) : vx.posts;
+  return { state: posts.length ? "ready" : "empty", posts, nextCursor: null, sourceProvider: "vxTwitter" };
 }
