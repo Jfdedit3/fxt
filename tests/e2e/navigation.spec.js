@@ -50,6 +50,36 @@ test("vxTwitter restores a public post after FxTwitter returns 404", async ({ pa
   await expect(page.locator(".postCard .authorProfileLink")).toContainText("Vx fallback");
 });
 
+test("direct X photo and video aliases open the canonical post", async ({ page }) => {
+  for (const suffix of ["/video/1?s=19", "/photo/2?s=20&t=tracking"]) {
+    const response = await page.goto("/VxFallback/status/55555555" + suffix);
+    expect(response.status()).toBe(200);
+    await expect(page).toHaveURL(/\/VxFallback\/status\/55555555$/);
+    await expect(page.locator(".postText")).toHaveText("Recovered through vxTwitter");
+  }
+  await page.goto("/i/web/status/2111273616495333805/video/1?s=19");
+  await expect(page).toHaveURL(/\/i\/status\/2111273616495333805$/);
+  await expect(page.locator(".postCard")).toBeVisible();
+});
+
+test("Discord gets post metadata directly from X media aliases", async ({ request }) => {
+  const headers = { "User-Agent": "Discordbot/2.0" };
+  for (const path of [
+    "/VxFallback/status/55555555/photo/1?s=19",
+    "/HoldingNuts_3D/status/2108712786863755502/video/1?s=19",
+    "/i/web/status/2108712786863755502/video/1?s=19"
+  ]) {
+    const response = await request.get(path, { headers, maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('property="og:title"');
+    if (path.includes("/video/")) expect(html).toContain('property="og:video"');
+    else expect(html).toContain('property="og:image"');
+  }
+  const missing = await request.get("/HoldingNuts_3D/status/1/video/1?s=19", { headers, maxRedirects: 0 });
+  expect(missing.status()).toBe(404);
+});
+
 test("a vxTwitter outage combined with FxTwitter 404 returns 503", async ({ page }) => {
   const response = await page.goto("/VxFallback/status/66666666");
   expect(response.status()).toBe(503);
