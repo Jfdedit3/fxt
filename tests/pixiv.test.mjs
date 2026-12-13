@@ -113,3 +113,35 @@ test("HTML metadata can recover a larger gallery when the far status page is tru
   const {item}=await getPixivArtwork(galleryId,fetcher);
   assert.equal(item.total,59); assert.equal(item.complete,true); assert.equal(item.images.length,59);
 });
+
+
+test("edited Pixiv artwork uses a different filename ID and a nonstandard suffix: recover real URLs for all 59 pages", async () => {
+  const galleryId = "152283507";
+  const urls = Array.from({ length: 59 }, (_, i) => "https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/123456789_p" + i + "_master1200.jpg");
+  urls[58] = "https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/123456789_p58_custom.jpg";
+  let calls = 0;
+  const fetcher = async url => {
+    calls++;
+    const encoded = BigInt(url.split("/").at(-1));
+    const index = Math.min(Number(encoded & 65535n), 58);
+    return Response.json({ id: galleryId, account: {id: author}, media_attachments: urls.slice(index,index+Math.min(Number(encoded>>56n),2)+1).map(url=>({type:"image",url})) });
+  };
+  const {item} = await getPixivArtwork(galleryId,fetcher);
+  assert.equal(item.total,59); assert.equal(item.complete,true);
+  assert.deepEqual(item.images.map(image=>image.regular),urls);
+  assert.ok(calls>2,"noncanonical URLs must be retrieved, not guessed");
+});
+
+test("last-page count survives a rejected image URL, without accepting that URL in the relay", async () => {
+  const galleryId="152283507";
+  const urls=Array.from({length:59},(_,i)=>"https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/"+galleryId+"_p"+i+"_master1200.jpg");
+  const fetcher=async url=>{
+    const encoded=BigInt(url.split("/").at(-1)), requested=Number(encoded&65535n);
+    const images=requested===65535?["https://untrusted.example/"+galleryId+"_p58.jpg"]:urls.slice(Math.min(requested,58),Math.min(requested,58)+Math.min(Number(encoded>>56n),2)+1);
+    return Response.json({id:galleryId,account:{id:author},media_attachments:images.map(url=>({type:"image",url}))});
+  };
+  const {item}=await getPixivArtwork(galleryId,fetcher);
+  assert.equal(item.total,59); assert.equal(item.complete,true);
+  assert.deepEqual(item.images.map(image=>image.regular),urls);
+  assert.ok(item.images.every(image=>pixivImageSource(image.regular)));
+});

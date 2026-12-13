@@ -16,7 +16,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,4 +25,8 @@ jobs:
       - name: Inspect public page counts only
         env:
           ARTWORK_ID: ${{ inputs.artwork || '152283507' }}
+          EXPECTED_IMAGES: ${{ (!inputs.artwork || inputs.artwork == '152283507') && '59' || '' }}
         run: node scripts/probe-phixiv.mjs "$ARTWORK_ID"
+      - name: Verify the exact Fxt production page
+        if: ${{ !inputs.artwork || inputs.artwork == '152283507' }}
+        run: node scripts/check-pixiv-production.mjs 152283507 59

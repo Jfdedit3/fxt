@@ -6,20 +6,37 @@ export function pixivText(value) {
 }
 export const phixivStatusId = (id, page = 0, range = 0) => ((BigInt(Math.min(range, 255)) << 56n) | (1n << 48n) | (BigInt(id) << 16n) | BigInt(page)).toString();
 const MAX_PAGES = 1000;
-function attachments(status, id, authorId) {
+function statusMedia(status, id, authorId) {
   if (String(status?.id) !== id || !validPixivId(String(status?.account?.id)) || (authorId && String(status.account.id) !== authorId)) return [];
-  return (Array.isArray(status.media_attachments) ? status.media_attachments : []).filter(item => item?.type === "image" && pixivImageSource(item.url)).map(item => pixivImageSource(item.url));
+  return (Array.isArray(status.media_attachments) ? status.media_attachments : []).filter(item => item?.type === "image" && typeof item.url === "string");
 }
+function attachments(status, id, authorId) {
+  return statusMedia(status, id, authorId).map(item => pixivImageSource(item.url)).filter(Boolean);
+}
+// Page markers are independent of the artwork ID and extension. Pixiv can
+// retain an older filename when an artwork is edited; the verified status
+// response identifies the artwork, not the filename.
 function pageParts(url, id) {
   if (!url) return null;
   try {
     const value = new URL(url);
-    const match = new RegExp("^(.*/" + id + "_p)(\\d+)((?:_[^/]+)?\\.(?:jpe?g|png|webp|gif|avif))$", "i").exec(value.pathname);
+    const filename = value.pathname.slice(value.pathname.lastIndexOf("/") + 1);
+    const match = /_p(\d+)(?=[_.])/i.exec(filename);
     if (!match) return null;
-    const index = Number(match[2]);
+    const index = Number(match[1]);
     if (!Number.isSafeInteger(index) || index < 0) return null;
-    return { index, prefix: value.origin + match[1], suffix: match[3] + value.search };
+    const markerEnd = value.pathname.length - filename.length + match.index + 2;
+    const prefix = value.origin + value.pathname.slice(0, markerEnd);
+    const suffix = value.pathname.slice(markerEnd + match[1].length) + value.search;
+    const canonical = filename.startsWith(id + "_p") && /^_(?:master\d+)\.(?:jpe?g|png|webp|gif|avif)$/i.test(suffix);
+    return { index, prefix, suffix, canonical };
   } catch { return null; }
+}
+function lastPageIndex(status, id, authorId) {
+  // Read only the page number even if the last attachment cannot be relayed.
+  // Never relax the image-source allowlist for a URL returned by a provider.
+  const indexes = statusMedia(status, id, authorId).map(item => pageParts(item.url, id)?.index).filter(index => Number.isSafeInteger(index) && index >= 0);
+  return indexes.length ? Math.max(...indexes) : null;
 }
 export function parsePhixivArtwork(first, last, id, extra = [], knownTotal = null) {
   const authorId = String(first?.account?.id);
@@ -28,14 +45,15 @@ export function parsePhixivArtwork(first, last, id, extra = [], knownTotal = nul
   if (last && (String(last.id) !== id || String(last.account?.id) !== authorId)) return null;
   const tail = attachments(last, id, authorId).at(-1);
   const head = pageParts(raw[0], id), end = pageParts(tail, id);
-  const total = Number.isSafeInteger(knownTotal) && knownTotal > 0 && knownTotal <= MAX_PAGES ? knownTotal : end && end.index < MAX_PAGES ? end.index + 1 : null;
+  const lastIndex = lastPageIndex(last, id, authorId);
+  const total = Number.isSafeInteger(knownTotal) && knownTotal > 0 && knownTotal <= MAX_PAGES ? knownTotal : lastIndex !== null && lastIndex < MAX_PAGES ? lastIndex + 1 : null;
   let urls = [...new Set(raw)], complete = false;
   const indexed = new Map();
   for (const url of [...raw, ...extra, ...(tail ? [tail] : [])]) {
     const safe = pixivImageSource(url), parts = pageParts(safe, id);
     if (safe && parts && parts.index < MAX_PAGES && (!total || parts.index < total)) indexed.set(parts.index, safe);
   }
-  if (total && head?.index === 0 && end && end.index + 1 === total && head.prefix === end.prefix && head.suffix === end.suffix &&
+  if (total && head?.canonical && end?.canonical && head.index === 0 && end.index + 1 === total && head.prefix === end.prefix && head.suffix === end.suffix &&
       raw.every((url, index) => url === head.prefix + index + head.suffix) &&
       [...indexed].every(([index, url]) => url === head.prefix + index + head.suffix)) {
     // Preserve the existing fast path for homogeneous preview URLs.
@@ -52,8 +70,8 @@ export function parsePhixivArtwork(first, last, id, extra = [], knownTotal = nul
 }
 async function recoverPages(first, last, id, fetcher, deadline, knownTotal = null) {
   const authorId = String(first?.account?.id);
-  const lastPage = pageParts(attachments(last, id, authorId).at(-1), id);
-  const tail = Number.isSafeInteger(knownTotal) && knownTotal > 0 ? { index: knownTotal - 1 } : lastPage;
+  const lastIndex = lastPageIndex(last, id, authorId);
+  const tail = Number.isSafeInteger(knownTotal) && knownTotal > 0 ? { index: knownTotal - 1 } : lastIndex !== null ? { index: lastIndex } : null;
   if (!tail || tail.index >= MAX_PAGES) return [];
   const found = new Map();
   const add = urls => { for (const url of urls) { const parts = pageParts(url, id); if (parts && parts.index <= tail.index) found.set(parts.index, url); } };
