@@ -10,17 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Probe X, YouTube and Pixiv public endpoints
+      - name: Probe public sources without failing the schedule
+        continue-on-error: true
         run: |
-          set -euo pipefail
+          set +e
           probe() {
             local name="$1" url="$2"
             code=$(curl -sS -o /tmp/body -w "%{http_code}" --max-time 12 -A "FxtSmoke/1.0" "$url" || echo 000)
             echo "$name HTTP $code"
-            test "$code" = "200"
           }
           probe fxtwitter "https://api.fxtwitter.com/2/status/20"
           probe vxtwitter "https://api.vxtwitter.com/Twitter/status/20"
           probe youtube "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=dQw4w9WgXcQ&format=json"
           probe phixiv "https://api.phixiv.net/status/123456789"
-          echo "smoke probes finished"
+          echo "Smoke probes are informational. Existing Monitor workflow remains the failing check."
