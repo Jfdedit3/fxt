@@ -10,11 +10,23 @@ function makeRequest(pathname, userAgent = "") {
     pathname: url.pathname,
     search: url.search,
     hash: url.hash,
+    origin: url.origin,
+    href: url.href,
+    protocol: url.protocol,
+    host: url.host,
+    hostname: url.hostname,
+    port: url.port,
     clone() {
       return {
         pathname: this.pathname,
         search: this.search,
         hash: this.hash,
+        origin: this.origin,
+        href: this.href,
+        protocol: this.protocol,
+        host: this.host,
+        hostname: this.hostname,
+        port: this.port,
         clone: this.clone
       };
     }
