@@ -6,8 +6,21 @@ import { handleXMediaAlias, handleXStatusDiscord } from "../app/middleware/x.mjs
 
 function makeRequest(pathname, userAgent = "") {
   const url = new URL(`http://localhost${pathname}`);
+  const nextUrl = {
+    pathname: url.pathname,
+    search: url.search,
+    hash: url.hash,
+    clone() {
+      return {
+        pathname: this.pathname,
+        search: this.search,
+        hash: this.hash,
+        clone: this.clone
+      };
+    }
+  };
   return {
-    nextUrl: url,
+    nextUrl,
     headers: { get: (key) => key === "user-agent" ? userAgent : null }
   };
 }
