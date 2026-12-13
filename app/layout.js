@@ -33,5 +33,14 @@ export const metadata = {
 
 export default async function RootLayout({ children }) {
   const language = (await cookies()).get("fxt_language")?.value === "fr" ? "fr" : "en";
+
+  // Register service worker for PWA offline support
+  if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+    // eslint-disable-next-line no-console
+    navigator.serviceWorker.register("/sw.js").catch((err) => {
+      console.warn("SW registration failed:", err);
+    });
+  }
+
   return <html lang={language}><body><Language initialLanguage={language}><SiteTools />{children}</Language></body></html>;
 }
