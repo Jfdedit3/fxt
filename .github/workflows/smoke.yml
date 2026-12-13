@@ -1,0 +1,26 @@
+name: Smoke public sources
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe X, YouTube and Pixiv public endpoints
+        run: |
+          set -euo pipefail
+          probe() {
+            local name="$1" url="$2"
+            code=$(curl -sS -o /tmp/body -w "%{http_code}" --max-time 12 -A "FxtSmoke/1.0" "$url" || echo 000)
+            echo "$name HTTP $code"
+            test "$code" = "200"
+          }
+          probe fxtwitter "https://api.fxtwitter.com/2/status/20"
+          probe vxtwitter "https://api.vxtwitter.com/Twitter/status/20"
+          probe youtube "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=dQw4w9WgXcQ&format=json"
+          probe phixiv "https://api.phixiv.net/status/123456789"
+          echo "smoke probes finished"
