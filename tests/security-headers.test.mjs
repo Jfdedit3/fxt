@@ -16,4 +16,6 @@ test("global response headers prevent MIME sniffing and protect non-player pages
   assert.equal(headers["referrer-policy"], "strict-origin-when-cross-origin");
   assert.match(headers["permissions-policy"], /camera=\(\)/);
   assert.match(headers["strict-transport-security"], /max-age=\d+/);
+  assert.match(headers["content-security-policy"], /default-src 'self'/);
+  assert.match(headers["content-security-policy"], /frame-ancestors 'none'/);
 });
