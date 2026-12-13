@@ -1,4 +1,4 @@
-import { limitedResponse, rateRequest, resourceGuard } from "../../resource-limits.mjs";
+import { limitedResponse, rateRequest, slotRequest } from "../../resource-limits.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ async function respond(request, head = false) {
   if (!target || (download && !/\.mp4$/i.test(target.pathname))) return Response.json({ error: "Unsupported video URL." }, { status: 400 });
   const rate = await rateRequest("video", request, 120);
   if (!rate.allowed) return limitedResponse(rate.retryAfter);
-  const release = resourceGuard.slot("video", 16);
+  const release = await slotRequest("video", 16);
   if (!release) return limitedResponse();
   const abort = new AbortController();
   const signal = AbortSignal.any([request.signal, abort.signal]);
@@ -31,13 +31,13 @@ async function respond(request, head = false) {
   try {
     upstream = await fetch(target.href, { method: head ? "HEAD" : "GET", headers, redirect: "error", cache: "no-store", signal });
   } catch {
-    clearTimeout(timer); release();
+    clearTimeout(timer); await release();
     return new Response("Video source unavailable.", { status: signal.aborted ? 504 : 502 });
   }
   clearTimeout(timer);
   const type = upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (![200, 206, 416].includes(upstream.status) || (download && (upstream.status !== 200 || type !== "video/mp4")) || (upstream.status !== 416 && !["video/mp4", "video/webm"].includes(type))) {
-    await upstream.body?.cancel(); release();
+    await upstream.body?.cancel(); await release();
     return new Response("The video source is unavailable or incomplete.", { status: upstream.status === 404 ? 404 : 502 });
   }
   const responseHeaders = new Headers();
@@ -53,15 +53,15 @@ async function respond(request, head = false) {
     responseHeaders.set("Content-Disposition", `attachment; filename="${filename}"`);
     responseHeaders.set("Accept-Ranges", "none");
   }
-  if (head || !upstream.body) { release(); return new Response(null, { status: upstream.status, headers: responseHeaders }); }
+  if (head || !upstream.body) { await release(); return new Response(null, { status: upstream.status, headers: responseHeaders }); }
   const reader = upstream.body.getReader();
   const body = new ReadableStream({
     async pull(controller) {
       const idle = setTimeout(() => abort.abort(), 30000);
       try {
         const { done, value } = await reader.read();
-        if (done) { release(); controller.close(); } else controller.enqueue(value);
-      } catch (error) { release(); controller.error(error); }
+        if (done) { await release(); controller.close(); } else controller.enqueue(value);
+      } catch (error) { await release(); controller.error(error); }
       finally { clearTimeout(idle); }
     },
     cancel(reason) { abort.abort(); release(); return reader.cancel(reason); }
