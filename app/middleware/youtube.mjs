@@ -1,6 +1,6 @@
 import { youtubeStart } from "../youtube-time.mjs";
 import { channelPath } from "../youtube-channel-url.mjs";
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server.js";
 
 /**
  * YouTube route handling for middleware.
