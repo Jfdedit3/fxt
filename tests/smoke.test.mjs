@@ -50,7 +50,7 @@ test("smoke: api.phixiv.net status endpoint", async (t) => {
     `phixiv status returned ${res.status}`);
 });
 
-test("smoke: normalizeXUrl rejects reserved usernames", async (t) => {
+test("smoke: normalizeXUrl rejects reserved usernames", async () => {
   // Dynamically import the module under test
   const { normalizeXUrl } = await import("../app/x-url.mjs");
   assert.strictEqual(normalizeXUrl("https://x.com/home"), null);
@@ -58,27 +58,27 @@ test("smoke: normalizeXUrl rejects reserved usernames", async (t) => {
   assert.strictEqual(normalizeXUrl("https://x.com/valid_user"), "/valid_user");
 });
 
-test("smoke: normalizeYouTubeUrl rejects invalid IDs", async (t) => {
+test("smoke: normalizeYouTubeUrl rejects invalid IDs", async () => {
   const { normalizeYouTubeUrl } = await import("../app/youtube-url.mjs");
   assert.strictEqual(normalizeYouTubeUrl("https://youtube.com/watch?v=short"), null);
   assert.strictEqual(normalizeYouTubeUrl("https://youtu.be/dQw4w9WgXcQ"), "/youtube/watch/dQw4w9WgXcQ");
 });
 
-test("smoke: validParams accepts valid username+id", async (t) => {
+test("smoke: validParams accepts valid username+id", async () => {
   const { validParams } = await import("../app/post-data.mjs");
   assert.strictEqual(validParams("user_1", "1234567890"), true);
   assert.strictEqual(validParams("bad user", "123"), false);
   assert.strictEqual(validParams("user", "notanumber"), false);
 });
 
-test("smoke: rateLimit local guard works without Redis", async (t) => {
+test("smoke: rateLimit local guard works without Redis", async () => {
   const { resourceGuard } = await import("../app/resource-limits.mjs");
   const result = resourceGuard.rate("test-bucket", "test-key", 2);
   assert.strictEqual(result.allowed, true);
   assert.strictEqual(result.retryAfter, 0);
 });
 
-test("smoke: createResourceGuard slot acquire/release", async (t) => {
+test("smoke: createResourceGuard slot acquire/release", async () => {
   const { resourceGuard } = await import("../app/resource-limits.mjs");
   const release = resourceGuard.slot("test-slot", 1);
   assert.ok(release, "should acquire first slot");
