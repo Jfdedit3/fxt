@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+
 /**
  * Pixiv route handling for middleware.
  * - Legacy /artworks/:id, /users/:id aliases → /pixiv/artworks/:id, /pixiv/users/:id
@@ -5,7 +7,7 @@
  * - Discordbot rewrite → /api/pixiv-preview
  */
 
-export function handlePixivAlias(request, discord) {
+export function handlePixivAlias(request) {
   const pixivAlias = /^\/(?:en\/|fr\/|ja\/)?(artworks|users)\/(\d+)\/?$/.exec(request.nextUrl.pathname);
   if (!pixivAlias) return null;
   const target = request.nextUrl.clone();
@@ -24,5 +26,3 @@ export function handlePixivDiscord(request, discord) {
   target.searchParams.set("id", pixiv[1]);
   return NextResponse.rewrite(target);
 }
-
-import { NextResponse } from "next/server";
