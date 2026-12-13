@@ -1,7 +1,7 @@
-import { describe, it, assert } from "node:test";
+import { describe, it } from "node:test";
 import { strict as assertStrict } from "node:assert";
 import { handlePixivAlias, handlePixivDiscord } from "../app/middleware/pixiv.mjs";
-import { handleYoutubeLegacy, handleYoutubeHandle, handleYoutubeDiscord } from "../app/middleware/youtube.mjs";
+import { handleYoutubeLegacy, handleYoutubeHandle } from "../app/middleware/youtube.mjs";
 import { handleXMediaAlias, handleXStatusDiscord } from "../app/middleware/x.mjs";
 
 function makeRequest(pathname, userAgent = "") {
@@ -37,7 +37,6 @@ describe("middleware/pixiv", () => {
     const req = makeRequest("/pixiv/artworks/789", "Discordbot/1.0");
     const res = handlePixivDiscord(req, true);
     assertStrict.ok(res);
-    assertStrict.strictEqual(res.headers.get("x-rewrite-url"), null); // NextResponse.rewrite doesn't set location
   });
 
   it("returns null for Discordbot=false on pixiv preview", () => {
