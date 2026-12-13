@@ -26,9 +26,7 @@ async function requestApi(url, fetcher) {
   return last;
 }
 
-
-// Cache successful public API responses only; deduplicate concurrent requests.
-// No false 404, 429, network error or malformed JSON is persisted.
+// Local in-memory cache (fallback when Redis not configured)
 export function createPublicApiCache(now = Date.now, ttl = 60000, max = 256) {
   const values = new Map(), pending = new Map();
   return async function cached(key, load) {
@@ -48,8 +46,35 @@ export function createPublicApiCache(now = Date.now, ttl = 60000, max = 256) {
     return promise;
   };
 }
-const publicCache = createPublicApiCache();
+const localCache = createPublicApiCache();
+
+// Redis-backed cache (when configured)
+import { cacheGet, cacheSet, isConfigured as redisConfigured } from "./redis.mjs";
+const CACHE_TTL_MS = 60000;
+
+async function redisCacheGet(key) {
+  if (!redisConfigured()) return null;
+  return cacheGet("upstream:" + key);
+}
+
+async function redisCacheSet(key, value) {
+  if (!redisConfigured()) return;
+  await cacheSet("upstream:" + key, value, CACHE_TTL_MS);
+}
+
 export async function fetchApi(url, fetcher = fetch) {
   if (fetcher !== fetch || process.env.FXT_E2E === "1") return requestApi(url, fetcher);
-  return publicCache(url, () => requestApi(url, fetcher));
+
+  // Try Redis cache first
+  const redisCached = await redisCacheGet(url);
+  if (redisCached) return redisCached;
+
+  // Fallback to local cache (which deduplicates concurrent requests)
+  const result = await localCache(url, () => requestApi(url, fetcher));
+
+  // Populate Redis cache on success
+  if (result.state === "ready") {
+    await redisCacheSet(url, result);
+  }
+  return result;
 }
