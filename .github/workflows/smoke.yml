@@ -1,26 +1,38 @@
 name: Smoke public sources
+
 on:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "0 */6 * * *"  # every 6 hours
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Probe public sources without failing the schedule
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run smoke tests against real APIs
         continue-on-error: true
         run: |
-          set +e
-          probe() {
-            local name="$1" url="$2"
-            code=$(curl -sS -o /tmp/body -w "%{http_code}" --max-time 12 -A "FxtSmoke/1.0" "$url" || echo 000)
-            echo "$name HTTP $code"
-          }
-          probe fxtwitter "https://api.fxtwitter.com/2/status/20"
-          probe vxtwitter "https://api.vxtwitter.com/Twitter/status/20"
-          probe youtube "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=dQw4w9WgXcQ&format=json"
-          probe phixiv "https://api.phixiv.net/status/123456789"
+          node --test tests/smoke.test.mjs
+        env:
+          FXT_E2E: "1"
+          NEXT_PUBLIC_SITE_URL: "https://fxt-pi.vercel.app"
+
+      - name: Report results
+        if: always()
+        run: |
           echo "Smoke probes are informational. Existing Monitor workflow remains the failing check."
