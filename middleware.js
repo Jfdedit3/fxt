@@ -1,7 +1,7 @@
 import { handlePixivAlias, handlePixivDiscord } from "./app/middleware/pixiv.mjs";
 import { handleYoutubeLegacy, handleYoutubeHandle, handleYoutubeDiscord } from "./app/middleware/youtube.mjs";
 import { handleXMediaAlias, handleXStatusDiscord } from "./app/middleware/x.mjs";
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server.js";
 
 export function middleware(request) {
   const discord = /Discordbot\//i.test(request.headers.get("user-agent") || "");
