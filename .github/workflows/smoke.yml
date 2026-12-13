@@ -27,7 +27,7 @@ jobs:
       - name: Run smoke tests against real APIs
         continue-on-error: true
         run: |
-          node --test tests/smoke.test.mjs
+          node --test tests/smoke.mjs
         env:
           FXT_E2E: "1"
           NEXT_PUBLIC_SITE_URL: "https://fxt-pi.vercel.app"
