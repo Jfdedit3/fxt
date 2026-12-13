@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { rateLimit, acquireSlot } from "./redis.mjs";
 
 export function createResourceGuard(now = Date.now) {
   const windows = new Map();
@@ -6,7 +7,7 @@ export function createResourceGuard(now = Date.now) {
   return {
     rate(bucket, key, limit, duration = 60000) {
       const time = now();
-      const id = `${bucket}:${key}`;
+      const id = bucket + ":" + key;
       let record = windows.get(id);
       if (!record || record.until <= time) {
         if (windows.size >= 10000) {
@@ -41,23 +42,38 @@ export function limitedResponse(retryAfter = 30) {
   return Response.json({ error: "Too many media requests. Please try again shortly." }, { status: 429, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" } });
 }
 
-
-// Optional shared rate limit for serverless deployments; local concurrency remains
-// active per process. Never send raw visitor addresses to the Redis service.
-const redisScript = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]); end; return {n,redis.call('PTTL',KEYS[1])}";
+/**
+ * Distributed rate limit check (Redis-backed when configured).
+ * Falls back to local-only if Redis unavailable.
+ * @returns { allowed: boolean, retryAfter: number, distributed: boolean }
+ */
 export async function rateRequest(bucket, request, limit, duration = 60000) {
   const key = requestKey(request);
   const local = resourceGuard.rate(bucket, key, limit, duration);
-  if (!local.allowed) return local;
-  const endpoint = process.env.FXT_REDIS_REST_URL, token = process.env.FXT_REDIS_REST_TOKEN;
-  if (!endpoint || !token) return local;
-  try {
-    const url = new URL(endpoint);
-    if (url.protocol !== "https:" || url.username || url.password) return local;
-    const response = await fetch(url.href, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(["EVAL", redisScript, "1", "fxt:rate:" + bucket + ":" + key, String(duration)]), signal: AbortSignal.timeout(1500), redirect: "error", cache: "no-store" });
-    if (!response.ok) return local;
-    const result = (await response.json()).result;
-    if (!Array.isArray(result) || !Number.isFinite(result[0]) || !Number.isFinite(result[1])) return local;
-    return { allowed: result[0] <= limit, retryAfter: result[0] <= limit ? 0 : Math.max(1, Math.ceil(result[1] / 1000)) };
-  } catch { return local; }
+  if (!local.allowed) return { ...local, distributed: false };
+  const distributed = await rateLimit(bucket + ":" + key, limit, duration);
+  if (distributed === null) return { ...local, distributed: false };
+  return { allowed: distributed.allowed, retryAfter: distributed.allowed ? 0 : Math.max(1, Math.ceil(distributed.ttlMs / 1000)), distributed: true };
+}
+
+/**
+ * Distributed concurrency slot (semaphore).
+ * Returns a release function or null if limit reached / Redis unavailable.
+ * Local fallback still applies per-process.
+ */
+export async function slotRequest(bucket, limit, ttlMs = 30000) {
+  const localRelease = resourceGuard.slot(bucket, limit);
+  if (!localRelease) return null;
+  const distributedRelease = await acquireSlot(bucket, limit, ttlMs);
+  if (!distributedRelease) {
+    localRelease();
+    return null;
+  }
+  let released = false;
+  return async () => {
+    if (released) return;
+    released = true;
+    localRelease();
+    await distributedRelease();
+  };
 }
