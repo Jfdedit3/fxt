@@ -36,7 +36,6 @@ export default async function RootLayout({ children }) {
 
   // Register service worker for PWA offline support
   if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-    // eslint-disable-next-line no-console
     navigator.serviceWorker.register("/sw.js").catch((err) => {
       console.warn("SW registration failed:", err);
     });
