@@ -1,5 +1,5 @@
 import { servePixivImage } from "../../pixiv-images.mjs";
-import { rateRequest, slotRequest, limitedResponse, requestKey } from "../../resource-limits.mjs";
+import { rateRequest, slotRequest, limitedResponse } from "../../resource-limits.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
