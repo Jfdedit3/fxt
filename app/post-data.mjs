@@ -6,12 +6,22 @@ export function validParams(username, id) {
   return /^[a-zA-Z0-9_]{1,50}$/.test(username) && /^\d{1,30}$/.test(id);
 }
 
+function buildEndpoints(username, id) {
+  const encId = encodeURIComponent(id);
+  const encUser = encodeURIComponent(username);
+  return [
+    // Primary: FxTwitter v2
+    `https://api.fxtwitter.com/2/status/${encId}`,
+    `https://api.fxtwitter.com/${encUser}/status/${encId}`,
+    // Fallback: vxtwitter.com (community-maintained, same schema)
+    `https://api.vxtwitter.com/Twitter/status/${encId}`,
+    `https://api.vxtwitter.com/${encUser}/status/${encId}`
+  ];
+}
+
 export async function getPostResult(username, id, fetcher = fetch) {
   if (!validParams(username, id)) return { state: "not-found", post: null };
-  const endpoints = [
-    `https://api.fxtwitter.com/2/status/${encodeURIComponent(id)}`,
-    `https://api.fxtwitter.com/${encodeURIComponent(username)}/status/${encodeURIComponent(id)}`
-  ];
+  const endpoints = buildEndpoints(username, id);
   const states = [];
   const results = await Promise.all(endpoints.map(endpoint => fetchApi(endpoint, fetcher)));
   for (const result of results) {
