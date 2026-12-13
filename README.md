@@ -7,7 +7,13 @@ A Vercel-ready Next.js app that converts public X/Twitter status links into page
 1. Import `Jfdedit3/fxt` into Vercel.
 2. Use the **Next.js** framework preset.
 3. Recommended: set `NEXT_PUBLIC_SITE_URL` to the canonical public URL of the deployment, for example `https://your-project.vercel.app` (no trailing path).
-4. Deploy.
+4. **Optional but recommended for production**: Configure **distributed rate limits & shared cache** with Upstash Redis:
+   - Create a Redis database at https://console.upstash.com/redis → REST API
+   - Add environment variables in Vercel Project Settings → Environment Variables:
+     - `FXT_REDIS_REST_URL` = your Upstash REST URL (e.g. `https://xxx.upstash.io`)
+     - `FXT_REDIS_REST_TOKEN` = your Upstash REST token
+   - Without Redis, limits/cache are **per-instance only** (not shared across Vercel instances).
+5. Deploy.
 
 If `NEXT_PUBLIC_SITE_URL` is omitted, the app uses Vercel's `VERCEL_URL` value when available. Local development falls back to `http://localhost:3000`. Set the variable on production to ensure canonical and share URLs always use your intended custom domain.
 
@@ -59,11 +65,11 @@ GIF conversion runs in the Node.js function and uses `ffmpeg-static`. The Next.j
 
 Profile lookups try the v2 profile endpoint, the stable numeric ID when provided by an author link, the legacy profile endpoint, then the account author in its public timeline. A single upstream 404 does not produce a missing-profile page. Timeline requests can fall back to the numeric user ID. API responses are validated before rendering; transient failures are retried once. Confirmed missing profiles/posts return 404; temporary failures redirect to a friendly non-indexable 503 page with a retry link.
 
-Media limits apply **per running function instance**: 6 GIF requests/minute/client, 120 video requests/minute/client, 2 simultaneous GIF conversions and 16 upstream video streams. They are bounded in-memory protections, not a distributed account-wide quota. A shared rate-limit store or hosting firewall is needed for a strict budget across multiple instances. Conversions have a 25-second deadline; connections and video reads have timeouts; client cancellation stops video streaming.
+Media limits apply **per running function instance** (or **globally** when Redis is configured): 6 GIF requests/minute/client, 120 video requests/minute/client, 2 simultaneous GIF conversions and 16 upstream video streams. They are bounded in-memory protections; with Redis they become a distributed account-wide quota. Conversions have a 25-second deadline; connections and video reads have timeouts; client cancellation stops video streaming.
 
 ## Checks
 
-Use Node.js 24 and `npm ci`, then run `npm run lint`, `npm test`, and `npm run build`. Browser tests run with `npx playwright install chromium` followed by `npm run test:e2e`. They start the production server with deterministic upstream fixtures, including HoldingNuts_3D's intermittent profile 404 case, pagination, anonymous status URLs, legacy GIFs and real HTTP error statuses. They do not depend on public X data or network availability. GitHub Actions runs these checks and the production dependency audit on pushes and pull requests.
+Use Node.js 22 and `npm ci`, then run `npm run lint`, `npm test`, and `npm run build`. Browser tests run with `npx playwright install chromium` followed by `npm run test:e2e`. They start the production server with deterministic upstream fixtures, including HoldingNuts_3D's intermittent profile 404 case, pagination, anonymous status URLs, legacy GIFs and real HTTP error statuses. They do not depend on public X data or network availability. GitHub Actions runs these checks and the production dependency audit on pushes and pull requests.
 
 ## Multiple media in one Discord link preview
 
@@ -77,7 +83,7 @@ Reference: https://discord.com/developers/link-previews/component-embeds . These
 
 ## YouTube
 
-The home-page converter accepts public YouTube community posts (`youtube.com/post/Ug…`), videos (`youtube.com/watch?v=…`, `youtu.be/…`) and Shorts (`youtube.com/shorts/…`). It strips tracking parameters and creates `/youtube/post/ID`, `/youtube/watch/ID` or `/youtube/shorts/ID` on the Fxt domain.
+The home-page converter accepts public YouTube community posts (`youtube.com/post/Ug…`), videos (`youtube.com/watch?v=…`, `youtu.be/…`) and Shorts (`youtube.com/shorts/…)). It strips tracking parameters and creates `/youtube/post/ID`, `/youtube/watch/ID` or `/youtube/shorts/ID` on the Fxt domain.
 
 Community posts show their text, author and images; Discord receives an inline component gallery. Videos and Shorts use the official YouTube iframe on the website and player metadata for chat clients. Discord decides whether it supports playback of that player. This does not download or proxy YouTube video streams. Videos can fall back to YouTube's public oEmbed metadata.
 
@@ -136,10 +142,23 @@ Discord receives one inline component gallery. Albums of at most ten images use 
 
 The image relay allows only HTTPS image paths on `i.pximg.net` or Phixiv's image relay, sends Pixiv's Referer, forbids redirects, and caps bodies at 12 MiB with a 7.5-second timeout. It preserves the response image format for downloads. Panel generation has a 12-second rendering budget and reuses the bounded Sharp renderer (5-MiB inputs, 4-megapixel decode limit, no cropping, bounded successful cache). Both endpoints have per-client request limits and concurrency limits. Artwork metadata is capped at 2 MiB/request with a 6.5-second overall deadline, successful caching for 60 seconds and shared pending reads. Source errors remain retryable and uncached. Unit and browser fixtures cover URL validation, identity checks, source failures, profile recovery, image attachments and large galleries; `/status` also probes the supplied real artwork sample.
 
+## Distributed rate limits & shared cache (Redis)
 
+For production deployments on Vercel (multi-instance), configure **Upstash Redis** to share rate limits and API cache across all instances:
 
+1. Create a Redis database at https://console.upstash.com/redis → REST API
+2. In Vercel Project Settings → Environment Variables, add:
+   - `FXT_REDIS_REST_URL` = your Upstash REST URL (e.g. `https://xxx.upstash.io`)
+   - `FXT_REDIS_REST_TOKEN` = your Upstash REST token (secret)
+3. Redeploy.
 
+When configured:
+- **Rate limits** (GIF, video, image, pixiv, mosaic, health) become **global** across all instances
+- **Concurrency slots** (video streams, GIF conversions, image downloads, mosaic renders) become **distributed semaphores**
+- **Upstream API cache** (FxTwitter, YouTube, Phixiv responses) becomes **shared** (60s TTL), reducing upstream load
+- `/api/health` includes `redis: { configured: true, reachable: true }` for monitoring
 
+Without Redis, the original per-instance in-memory limits apply (suitable for low-traffic / single-instance deployments).
 
 ## Release validation and enhanced player
 
@@ -147,6 +166,5 @@ The image relay allows only HTTPS image paths on `i.pximg.net` or Phixiv's image
 - Before merging changes to `main`, require the GitHub Actions `Validate / checks` check in GitHub Settings → Rules → Rulesets (or branch protection). In Vercel, keep the production branch on `main` and configure required deployment checks if available on the project's plan. This repository cannot enforce account-level Vercel or GitHub settings by itself. Do not merge a failing PR.
 - X video controls include source quality choices (only when real alternatives exist), HLS via native support or bundled hls.js (source CORS and browser codecs still apply), speed up to 4×, seek, loop, PiP, fullscreen, keyboard and touch gestures, optional next-video playback, and local playback preferences. YouTube retains its official embedded player.
 - Theme, local favorites, opt-in history, and video data-saver settings are stored only in the browser. The PWA has a manifest and an offline navigation message; it does not persist post or video data offline. Profile search filters the currently fetched page, not all posts on X. Multi-video MP4 ZIPs are capped at 128 MiB.
-- Optional distributed request limits: set server-only `FXT_REDIS_REST_URL` (HTTPS Upstash-compatible Redis REST endpoint) and `FXT_REDIS_REST_TOKEN` (secret) in Vercel. When absent or unavailable, the original local per-instance limits apply. This integrates the video, GIF, image and health endpoints; local concurrency remains per instance. Use a provider firewall for additional protection.
 
 Vercel's repository build command also checks lint, unit tests and the production audit before building. Browser checks run in GitHub Actions. The upstream cache deduplicates requests within an instance, stores successful responses for at most 60 seconds, and does not cache HTTP or network failures. Critical advisories in the complete dependency tree block CI until resolved.
