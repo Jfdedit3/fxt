@@ -1,40 +1,12 @@
 import { describe, it } from "node:test";
+import { NextRequest } from "next/server.js";
 import { strict as assertStrict } from "node:assert";
 import { handlePixivAlias, handlePixivDiscord } from "../app/middleware/pixiv.mjs";
 import { handleYoutubeLegacy, handleYoutubeHandle } from "../app/middleware/youtube.mjs";
 import { handleXMediaAlias, handleXStatusDiscord } from "../app/middleware/x.mjs";
 
 function makeRequest(pathname, userAgent = "") {
-  const url = new URL(`http://localhost${pathname}`);
-  const nextUrl = {
-    pathname: url.pathname,
-    search: url.search,
-    hash: url.hash,
-    origin: url.origin,
-    href: url.href,
-    protocol: url.protocol,
-    host: url.host,
-    hostname: url.hostname,
-    port: url.port,
-    clone() {
-      return {
-        pathname: this.pathname,
-        search: this.search,
-        hash: this.hash,
-        origin: this.origin,
-        href: this.href,
-        protocol: this.protocol,
-        host: this.host,
-        hostname: this.hostname,
-        port: this.port,
-        clone: this.clone
-      };
-    }
-  };
-  return {
-    nextUrl,
-    headers: { get: (key) => key === "user-agent" ? userAgent : null }
-  };
+  return new NextRequest(`http://localhost${pathname}`, { headers: { "user-agent": userAgent } });
 }
 
 // ── Pixiv ──
@@ -76,7 +48,7 @@ describe("middleware/youtube", () => {
     const req = makeRequest("/c/name");
     const res = handleYoutubeLegacy(req);
     assertStrict.ok(res);
-    assertStrict.strictEqual(res.headers.get("location"), "http://localhost/youtube/channel/c~name");
+    assertStrict.strictEqual(res.headers.get("location"), "http://localhost/youtube/channel/c~name?tab=videos");
   });
 
   it("redirects /user/name/posts to /youtube/channel/user~name?tab=posts", () => {
@@ -84,8 +56,7 @@ describe("middleware/youtube", () => {
     const res = handleYoutubeLegacy(req);
     assertStrict.ok(res);
     const loc = res.headers.get("location");
-    assertStrict.ok(loc.includes("/youtube/channel/user~name"));
-    assertStrict.ok(loc.includes("tab=posts"));
+    assertStrict.strictEqual(loc, "http://localhost/youtube/channel/user~name?tab=posts");
   });
 
   it("redirects /@handle to /youtube/channel/@handle", () => {

@@ -58,14 +58,15 @@ export async function rateRequest(bucket, request, limit, duration = 60000) {
 
 /**
  * Distributed concurrency slot (semaphore).
- * Returns a release function or null if limit reached / Redis unavailable.
+ * Returns a release function or null if a limit is reached.
  * Local fallback still applies per-process.
  */
 export async function slotRequest(bucket, limit, ttlMs = 30000) {
   const localRelease = resourceGuard.slot(bucket, limit);
   if (!localRelease) return null;
   const distributedRelease = await acquireSlot(bucket, limit, ttlMs);
-  if (!distributedRelease) {
+  if (distributedRelease === null) return localRelease;
+  if (distributedRelease === false) {
     localRelease();
     return null;
   }

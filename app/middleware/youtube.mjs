@@ -17,10 +17,7 @@ export function handleYoutubeLegacy(request) {
     path = channelPath(`${legacy[1]}~${decodeURIComponent(legacy[2])}`, legacy[3] === "community" ? "posts" : legacy[3]);
   } catch { path = null; }
   if (!path) return null;
-  const target = request.nextUrl.clone();
-  target.pathname = path;
-  target.search = "";
-  return NextResponse.redirect(target);
+  return NextResponse.redirect(new URL(path, request.url));
 }
 
 export function handleYoutubeHandle(request) {

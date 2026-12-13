@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GET, HEAD } from "../app/api/video/route.js";
+// Only the upstream video request should reach these fetch mocks.
+delete process.env.FXT_REDIS_REST_TOKEN;
+const { GET, HEAD } = await import("../app/api/video/route.js");
 
 const source = "https://video.twimg.com/tweet_video/test.mp4";
 const url = `https://fxt.example/api/video?url=${encodeURIComponent(source)}`;

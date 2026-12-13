@@ -57,14 +57,16 @@ export async function rateLimit(key, limit, ttlMs) {
 }
 
 /**
- * Acquire a concurrency slot (semaphore). Returns release function or null if full.
+ * Returns a release function, false at capacity, or null if Redis is unavailable.
  */
 export async function acquireSlot(bucket, limit, ttlMs = 30000) {
   if (!isConfigured()) return null;
   const key = "fxt:slot:" + bucket;
   const script = "local current = redis.call('GET', KEYS[1]); current = tonumber(current) or 0; if current >= tonumber(ARGV[1]) then return {0, current} end; local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end; return {1, n}";
   const result = await redisRequest("EVAL", script, "1", key, String(limit), String(ttlMs));
-  if (!Array.isArray(result) || result[0] !== 1) return null;
+  if (!Array.isArray(result)) return null;
+  if (result[0] === 0) return false;
+  if (result[0] !== 1) return null;
   let released = false;
   return async () => {
     if (released) return;

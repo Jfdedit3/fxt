@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GET } from "../app/api/video/route.js";
+// Exercise the local guard even when the build environment has production secrets.
+delete process.env.FXT_REDIS_REST_TOKEN;
+const { GET } = await import("../app/api/video/route.js");
 
 const target = "https://video.twimg.com/tweet_video/example.mp4";
 const request = (query, headers = {}) => new Request(`https://fxt.example/api/video?url=${encodeURIComponent(target)}${query}`, { headers });
