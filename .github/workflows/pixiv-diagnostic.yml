@@ -1,0 +1,28 @@
+name: Pixiv gallery diagnostic
+on:
+  push:
+    paths:
+      - app/pixiv-data.mjs
+      - scripts/probe-phixiv.mjs
+      - .github/workflows/pixiv-diagnostic.yml
+  workflow_dispatch:
+    inputs:
+      artwork:
+        description: Public artwork ID to diagnose
+        required: true
+        default: "152283507"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Inspect public page counts only
+        env:
+          ARTWORK_ID: ${{ inputs.artwork || '152283507' }}
+        run: node scripts/probe-phixiv.mjs "$ARTWORK_ID"

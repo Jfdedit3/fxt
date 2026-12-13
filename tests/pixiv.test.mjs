@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {normalizePixivUrl,pixivImageSource} from "../app/pixiv-url.mjs";
-import {getPixivArtwork,getPixivUser,parsePhixivArtwork,phixivStatusId,pixivText} from "../app/pixiv-data.mjs";
+import {getPixivArtwork,getPixivUser,parsePhixivArtwork,phixivStatusId,pixivText,parsePhixivLastPage} from "../app/pixiv-data.mjs";
 import {pixivPanels,pixivComponent} from "../app/pixiv-preview.mjs";
 import {servePixivImage} from "../app/pixiv-images.mjs";
 const id="109546448", author="69634878";
@@ -75,4 +75,41 @@ test("Phixiv preserves actual public pages when a range fails, and does not repo
   assert.equal(item.complete, false);
   assert.equal(item.total, 59);
   assert.equal(item.images.length, 4);
+});
+
+
+test("a misleading three-page last response is checked against a bounded page request", async () => {
+  const galleryId = "152283507";
+  const urls = Array.from({ length: 59 }, (_, i) => "https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/" + galleryId + "_p" + i + "_master1200.jpg");
+  const fetcher = async url => {
+    if (!url.includes("/api/v1/statuses/")) return new Response(null, {status: 404});
+    const encoded = BigInt(url.split("/").at(-1));
+    const requested = Number(encoded & 65535n);
+    const start = requested === 65535 ? 2 : Math.min(requested,58);
+    return Response.json({id: galleryId, account:{id:author}, media_attachments: urls.slice(start,start+Math.min(Number(encoded>>56n),2)+1).map(url=>({type:"image",url}))});
+  };
+  const { item } = await getPixivArtwork(galleryId,fetcher);
+  assert.equal(item.total,59); assert.equal(item.complete,true);
+  assert.equal(item.images.length,59);
+});
+
+test("public Phixiv activity metadata validates artwork and author and recovers the last page", () => {
+  const galleryId="152283507", encoded=phixivStatusId(galleryId,58);
+  const html='<link rel="alternate" type="application/activity+json" href="https://www.phixiv.net/users/'+author+'/statuses/'+encoded+'">';
+  assert.equal(parsePhixivLastPage(html,galleryId,author),59);
+  assert.equal(parsePhixivLastPage(html,galleryId,"123"),null);
+  assert.equal(parsePhixivLastPage(html,"123",author),null);
+  assert.equal(parsePhixivLastPage(html.replace("www.phixiv.net","example.com"),galleryId,author),null);
+});
+
+test("HTML metadata can recover a larger gallery when the far status page is truncated", async () => {
+  const galleryId="152283507", urls=Array.from({length:59},(_,i)=>"https://www.phixiv.net/i/img-master/img/2026/12/01/00/00/00/"+galleryId+"_p"+i+"_master1200.jpg");
+  const fetcher=async url=>{
+    if(url.includes("/artworks/")) return new Response('<link type="application/activity+json" href="https://www.phixiv.net/users/'+author+'/statuses/'+phixivStatusId(galleryId,58)+'">');
+    const encoded=BigInt(url.split("/").at(-1)), requested=Number(encoded&65535n);
+    const start=requested>58?2:requested;
+    return Response.json({id:galleryId,account:{id:author},media_attachments:urls.slice(start,start+Math.min(Number(encoded>>56n),2)+1).map(url=>({type:"image",url}))});
+  };
+  const {item}=await getPixivArtwork(galleryId,fetcher);
+  assert.equal(item.total,59); assert.equal(item.complete,true); assert.equal(item.images.length,59);
 });
