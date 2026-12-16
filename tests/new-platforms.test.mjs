@@ -4,7 +4,7 @@ import { normalizeYouTubeUrl } from "../app/youtube-url.mjs";
 import { startSeconds } from "../app/youtube-time.mjs";
 import { sourceLabel } from "../app/source-label.mjs";
 import { channelRefFromUrl, originalChannelUrl } from "../app/youtube-channel-url.mjs";
-import { runHealthChecks } from "../app/health-check.mjs";
+import { checkXProfile, runHealthChecks } from "../app/health-check.mjs";
 import { channelContext, encodeChannelCursor, decodeChannelCursor, getMoreYouTubeChannel } from "../app/youtube-channel-data.mjs";
 
 test("YouTube sharing retains timestamps and old channel paths while stripping tracking", () => {
@@ -42,4 +42,53 @@ test("pagination cursors work across instances, expire and never choose an arbit
 test("health checks report independent failures without leaking user or source payloads", async () => {
   const report = await runHealthChecks({ working: async () => true, broken: async () => { throw Error("secret source body"); } });
   assert.equal(report.status, "degraded"); assert.equal(report.checks[0].status, "operational"); assert.equal(report.checks[1].status, "degraded"); assert.ok(!JSON.stringify(report).includes("secret source body"));
+});
+
+test("X profile health uses the site's resolver and accepts valid nested primary data", async () => {
+  const result = await checkXProfile(async (url, options) => {
+    assert.equal(url, "https://api.fxtwitter.com/2/profile/jack");
+    assert.equal(options.cache, "no-store");
+    assert.ok(options.signal);
+    return Response.json({ data: { user: { screen_name: "Jack" } } });
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.diagnostics.resolution, "primary");
+  assert.deepEqual(result.diagnostics.attempts, [{ endpoint: "https://api.fxtwitter.com/2/profile/jack", httpStatus: 200 }]);
+});
+
+test("X profile health stays operational when vxTwitter recovers a failed FixTweet profile", async () => {
+  const report = await runHealthChecks({
+    x_profile: () => checkXProfile(async url => new URL(url).hostname === "api.vxtwitter.com"
+      ? Response.json({ screen_name: "jack", name: "Jack", id: "12" })
+      : new Response(null, { status: 404 }))
+  });
+  assert.equal(report.status, "operational");
+  const check = report.checks[0];
+  assert.equal(check.status, "operational");
+  assert.equal(check.diagnostics.resolution, "fallback");
+  assert.ok(check.diagnostics.attempts.some(attempt => attempt.httpStatus === 404));
+  assert.ok(check.diagnostics.attempts.some(attempt => attempt.endpoint === "https://api.vxtwitter.com/jack" && attempt.httpStatus === 200));
+});
+
+test("X profile health reports a partial profile as degraded rather than hiding a real limitation", async () => {
+  const result = await checkXProfile(async url => new URL(url).pathname.endsWith("/statuses")
+    ? Response.json({ results: [{ id: "20", author: { screen_name: "jack" } }] })
+    : new Response(null, { status: 404 }));
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostics.resolution, "partial");
+});
+
+test("X profile health remains degraded when all providers fail and never reports upstream bodies or errors", async () => {
+  const report = await runHealthChecks({
+    x_profile: () => checkXProfile(async url => {
+      if (new URL(url).hostname === "api.vxtwitter.com") throw Error("secret upstream message");
+      return Response.json({ user: { screen_name: "wrong_user", private: "secret upstream body" } }, { status: 503 });
+    })
+  });
+  assert.equal(report.status, "degraded");
+  const { diagnostics } = report.checks[0];
+  assert.equal(diagnostics.resolution, "unavailable");
+  assert.ok(diagnostics.attempts.some(attempt => attempt.httpStatus === 503));
+  assert.ok(diagnostics.attempts.some(attempt => attempt.error === "network-error"));
+  assert.ok(!JSON.stringify(report).includes("secret upstream"));
 });
