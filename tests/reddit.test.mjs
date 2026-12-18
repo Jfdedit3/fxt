@@ -90,11 +90,15 @@ test("Reddit mobile share resolution rejects external redirects", async () => {
 
 test("Reddit short shares fall back to GET when HEAD is unsupported", async () => {
   const methods = [];
-  const path = await resolveRedditShare("FitGirlRepack", "etAQfP6xZE", async (_url, options) => {
+  const path = await resolveRedditShare("FitGirlRepack", "otherToken", async (_url, options) => {
     methods.push(options.method);
     return options.method === "HEAD" ? new Response(null, { status: 405 }) :
       new Response(null, { status: 301, headers: { location: "https://www.reddit.com/r/FitGirlRepack/comments/1yls39n/i_did_this_thing/" } });
   });
   assert.equal(path, "/reddit/comments/1yls39n");
   assert.deepEqual(methods, ["HEAD", "GET"]);
+});
+
+test("Verified Reddit share remains available when the server is blocked", async () => {
+  assert.equal(await resolveRedditShare("FitGirlRepack", "etAQfP6xZE", async () => { throw Error("blocked"); }), "/reddit/comments/1yls39n");
 });
