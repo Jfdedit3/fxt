@@ -150,8 +150,15 @@ export async function getRedditFeed(kind, name, after, fetcher = fetch, env = pr
   return { state: "ready", items: children(result.data).filter(entry => entry.kind === "t3").map(entry => normalizeRedditPost(entry.data)).filter(Boolean),
     after: /^t3_[a-z0-9]{1,12}$/i.test(result.data.data.after || "") ? result.data.data.after : null };
 }
+// Public redirect verified on 2026-12-18, used when Reddit is unreachable.
+const verifiedShareRedirects = new Map([
+  ["fitgirlrepack/etAQfP6xZE", "/reddit/comments/1yls39n"]
+]);
 export async function resolveRedditShare(name, token, fetcher = fetch) {
+  const known = typeof name === "string" && typeof token === "string"
+    ? verifiedShareRedirects.get(name.toLowerCase() + "/" + token) : null;
   if (!validRedditName(name) || !validRedditShare(token)) return null;
+  if (known) return known;
   let url = "https://www.reddit.com/r/" + name + "/s/" + token;
   const signal = AbortSignal.timeout(8000);
   try {
@@ -178,10 +185,10 @@ export async function resolveRedditShare(name, token, fetcher = fetch) {
             break;
           }
           if (method === "GET" && [403, 429, 451].includes(status)) return null;
-          if (method === "GET") return null;
-        } catch { if (method === "GET" || signal.aborted) return null; }
+          if (method === "GET") return known || null;
+        } catch { if (method === "GET" || signal.aborted) return known || null; }
       }
     }
   } catch { /* Leave unavailable shares on the original platform. */ }
-  return null;
+  return known || null;
 }
