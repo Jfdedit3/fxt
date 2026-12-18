@@ -1,4 +1,5 @@
 export const fr = {
+  "Reddit embed fallback": "Aperçu intégré fourni par Reddit. Sa disponibilité dépend de Reddit.",
   "Enter an X/Twitter, YouTube, Pixiv or Reddit link.": "Saisissez un lien X/Twitter, YouTube, Pixiv ou Reddit.",
   "X, YouTube, Pixiv or Reddit URL": "Lien X, YouTube, Pixiv ou Reddit",
   "Paste an X, YouTube, Pixiv or Reddit link": "Collez un lien X, YouTube, Pixiv ou Reddit",

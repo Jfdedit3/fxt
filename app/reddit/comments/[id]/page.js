@@ -8,6 +8,7 @@ import { siteOrigin } from "../../../site-url.mjs";
 import { T, LocalDate, LocalNumber } from "../../../Language";
 import ImageGallery from "../../../ImageGallery";
 import VideoPlayer from "../../../VideoPlayer";
+import RedditEmbed from "../../../RedditEmbed";
 import ShareButton from "../../../ShareButton";
 import CopyLinkButton from "../../../[username]/status/[id]/CopyLinkButton";
 
@@ -28,15 +29,15 @@ export default async function RedditPost({ params }) {
   if (id !== id.toLowerCase()) redirect(path);
   const { item, state } = await load(id);
   if (state === "not-found") notFound();
-  if (state === "unavailable") redirect("/unavailable?return=" + encodeURIComponent(path));
+
   const original = item?.original || redditOriginal(id), share = siteOrigin() + path;
   const media = item && <>{item.video && <VideoPlayer src={item.video} poster={item.poster} mediaId={"reddit:" + id} preload="none" />}{item.images.length > 0 && <ImageGallery images={item.images.map(url => ({ url }))} username={item.author || "reddit"} />}</>;
   return <main className="postShell"><nav className="postNav"><Link className="brand" href="/">fxt<span className="brandDot">.</span></Link><a className="plainLink" href={original} target="_blank" rel="noreferrer"><T>View on Reddit ↗</T></a></nav>
     <article className="postCard"><div className="postBadge">REDDIT</div>
-      {!item ? <><h1><T>Reddit content unavailable</T></h1><p><T>This content is restricted or requires access on Reddit.</T></p></> : <>
+      {!item && state === "unavailable" ? <RedditEmbed key={id} id={id} /> : !item ? <><h1><T>Reddit content unavailable</T></h1><p><T>This content is restricted or requires access on Reddit.</T></p></> : <>
         <h1>{item.title}</h1>
         <p className="detailMeta">{item.subreddit && <Link href={"/reddit/r/" + item.subreddit} prefetch={false}>r/{item.subreddit}</Link>}{item.author && <> · <Link href={"/reddit/u/" + item.author} prefetch={false}>u/{item.author}</Link></>}</p>
-        {item.source === "oembed" && <p className="detailMeta"><T>Limited Reddit preview. Open Reddit for media and comments.</T></p>}
+        {item.source === "oembed" && <RedditEmbed key={id} id={id} />}
         {item.body && !item.spoiler && <p className="postText">{item.body}</p>}
         {item.spoiler ? <details><summary><T>Show spoiler</T></summary><p className="postText">{item.body}</p>{media}</details> : media}
         {item.link && <p><a className="plainLink" href={item.link} target="_blank" rel="noreferrer"><T>Open external link ↗</T></a></p>}
