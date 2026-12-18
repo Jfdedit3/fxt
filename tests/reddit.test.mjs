@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeRedditUrl, redditOriginal } from "../app/reddit-url.mjs";
-import { getRedditPost, getRedditFeed, normalizeRedditPost, resolveRedditShare } from "../app/reddit-data.mjs";
+import { getRedditPost, getRedditFeed, normalizeRedditPost, resolveRedditShare, parseRedditPreview } from "../app/reddit-data.mjs";
 import { redditDescription, redditPreviewHtml } from "../app/reddit-preview.mjs";
 
 const env = { REDDIT_CLIENT_ID: "client", REDDIT_CLIENT_SECRET: "secret", REDDIT_USER_AGENT: "web:fxt:v1 (by /u/test)" };
@@ -65,7 +65,7 @@ test("State separation and no fallback around API restrictions", async () => {
 });
 test("No credentials uses official oEmbed, ignoring untrusted HTML and distinguishing failures", async () => {
   const result = await getRedditPost("abc123", async url => {
-    const u = new URL(url); assert.equal(u.pathname, "/oembed"); assert.equal(u.searchParams.get("url"), "https://www.reddit.com/r/all/comments/abc123/");
+    const u = new URL(url); if (["vxreddit.com", "rxddit.com"].includes(u.hostname)) return new Response(null, { status: 502 }); assert.equal(u.pathname, "/oembed"); assert.equal(u.searchParams.get("url"), "https://www.reddit.com/r/all/comments/abc123/");
     return Response.json({ title: "Official preview", provider_name: "reddit", author_name: "test", html: "<script>alert(1)</script>" });
   }, {});
   assert.equal(result.state, "ready"); assert.equal(result.item.source, "oembed"); assert.equal(result.item.images.length, 0); assert.ok(!("html" in result.item));
@@ -112,4 +112,20 @@ test("oEmbed displays validated title, author and permalink without executing HT
   assert.equal(result.item.subreddit, "Test");
   assert.equal(result.item.original, "https://www.reddit.com/r/Test/comments/abc123/title/");
   assert.ok(!("html" in result.item));
+});
+test("Public Reddit preview validates post identity and video URLs", async () => {
+  const html = '<meta property="og:url" content="https://www.reddit.com/comments/abc123">' +
+    '<meta property="og:title" content="Test &amp; video">' +
+    '<meta property="og:site_name" content="u/test on r/Test">' +
+    '<meta property="og:image" content="https://preview.redd.it/test.jpg">' +
+    '<meta property="og:video" content="https://vxreddit.com/redditvideo.mp4?video_url=https%3A%2F%2Fv.redd.it%2Fabc%2Fvideo.m3u8">';
+  const item = parseRedditPreview(html, "abc123");
+  assert.equal(item.title, "Test & video"); assert.equal(item.author, "test");
+  assert.match(item.video, /^https:\/\/vxreddit.com/);
+  assert.equal(parseRedditPreview(html, "different"), null);
+  const result = await getRedditPost("abc123", async url => {
+    assert.equal(url, "https://vxreddit.com/comments/abc123/");
+    return new Response(html);
+  }, {});
+  assert.equal(result.item.source, "public-preview");
 });

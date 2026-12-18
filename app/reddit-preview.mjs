@@ -21,10 +21,10 @@ export function redditPreviewHtml(item, origin) {
     const json = JSON.stringify(payload).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
     if (Buffer.byteLength(json) <= 3000) component = '<script id="discord:component-embed" type="application/json">' + json + '</script>';
   }
-  // HLS videos are played on Fxt; don't advertise an audio-less MP4 as a player.
+  const playable = !item.spoiler && item.source === "public-preview" && item.video && new URL(item.video).hostname === "vxreddit.com" ? item.video : null;
   return '<!doctype html><html><head><meta charset="utf-8"><title>' + escape(item.title) + '</title>' + component +
     meta("og:title", item.title) + meta("og:description", description) + meta("og:url", url) + meta("og:site_name", "Reddit · Fxt") +
-    meta("og:type", "article") + images.map(image => meta("og:image", image)).join("") + meta("twitter:card", images.length ? "summary_large_image" : "summary", true) +
+    meta("og:type", playable ? "video.other" : "article") + (playable ? meta("og:video", playable) + meta("og:video:secure_url", playable) + meta("og:video:type", "video/mp4") : "") + images.map(image => meta("og:image", image)).join("") + meta("twitter:card", images.length ? "summary_large_image" : "summary", true) +
     meta("twitter:title", item.title, true) + meta("twitter:description", description, true) + meta("twitter:image", images[0], true) +
     '<link rel="canonical" href="' + escape(url) + '"></head><body><a href="' + escape(item.original) + '">' + escape(item.title) + '</a></body></html>';
 }
