@@ -16,18 +16,18 @@ function getSiteOrigin() {
 
 export const metadata = {
   metadataBase: new URL(getSiteOrigin()),
-  title: "Fxt — X, YouTube & Pixiv, better previews",
-  description: "A fast, privacy-minded alternative for sharing X/Twitter, YouTube and Pixiv links with rich previews.",
+  title: "Fxt — X, YouTube, Pixiv & Reddit, better previews",
+  description: "A fast, privacy-minded alternative for sharing X/Twitter, YouTube, Pixiv and Reddit links with rich previews.",
   openGraph: {
     type: "website",
     siteName: "Fxt",
-    title: "Fxt — X, YouTube & Pixiv, better previews",
-    description: "Share X posts with rich previews."
+    title: "Fxt — X, YouTube, Pixiv & Reddit, better previews",
+    description: "Share public posts with rich previews."
   },
   twitter: {
     card: "summary_large_image",
-    title: "Fxt — X, YouTube & Pixiv, better previews",
-    description: "Share X posts with rich previews."
+    title: "Fxt — X, YouTube, Pixiv & Reddit, better previews",
+    description: "Share public posts with rich previews."
   }
 };
 

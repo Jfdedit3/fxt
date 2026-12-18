@@ -1,4 +1,23 @@
 export const fr = {
+  "Enter an X/Twitter, YouTube, Pixiv or Reddit link.": "Saisissez un lien X/Twitter, YouTube, Pixiv ou Reddit.",
+  "X, YouTube, Pixiv or Reddit URL": "Lien X, YouTube, Pixiv ou Reddit",
+  "Paste an X, YouTube, Pixiv or Reddit link": "Collez un lien X, YouTube, Pixiv ou Reddit",
+  "A BETTER WAY TO SHARE X, YOUTUBE, PIXIV & REDDIT": "PARTAGEZ X, YOUTUBE, PIXIV ET REDDIT SIMPLEMENT",
+  "Cleaner previews for X/Twitter, YouTube, Pixiv and Reddit. Paste a public link to get a shareable Fxt link.": "De meilleurs aperçus pour X/Twitter, YouTube, Pixiv et Reddit. Collez un lien public pour obtenir un lien Fxt à partager.",
+  "Paste an original link to generate a direct Fxt share URL.": "Collez un lien original pour générer un lien de partage Fxt.",
+  "View on Reddit ↗": "Voir sur Reddit ↗",
+  "Reddit content unavailable": "Contenu Reddit indisponible",
+  "This content is restricted or requires access on Reddit.": "Ce contenu est restreint ou nécessite un accès sur Reddit.",
+  "Limited Reddit preview. Open Reddit for media and comments.": "Aperçu Reddit limité. Ouvrez Reddit pour voir les médias et commentaires.",
+  "Show spoiler": "Afficher le spoiler",
+  "Open external link ↗": "Ouvrir le lien externe ↗",
+  "Points": "Points",
+  "points": "points",
+  "Comments": "Commentaires",
+  "Top comments": "Meilleurs commentaires",
+  "Deleted user": "Utilisateur supprimé",
+  "View all comments on Reddit ↗": "Voir tous les commentaires sur Reddit ↗",
+  "Reddit feeds require API configuration.": "Les fils Reddit nécessitent la configuration de l’API.",
   "Video quality": "Qualité vidéo",
   "Auto": "Automatique",
   "Autoplay next": "Lire automatiquement la vidéo suivante",
@@ -141,3 +160,4 @@ export function durationLabel(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return null;
   const value = Math.floor(seconds); return value >= 3600 ? `${Math.floor(value / 3600)}:${String(Math.floor(value / 60) % 60).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}` : `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
 }
+

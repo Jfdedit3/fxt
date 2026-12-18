@@ -1,0 +1,173 @@
+import { normalizeRedditUrl, redditOriginal, redditUrl, validRedditId, validRedditName, validRedditShare } from "./reddit-url.mjs";
+
+const failure = state => ({ state, item: null });
+const text = (value, max = 12000) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const count = value => Number.isSafeInteger(value) ? value : null;
+const date = value => Number.isFinite(value) && value >= 0 && value <= 8640000000000 ? new Date(value * 1000).toISOString() : null;
+const unescapeUrl = value => text(value, 4096).replace(/&amp;/g, "&");
+const imageHosts = new Set(["i.redd.it", "preview.redd.it", "external-preview.redd.it", "i.redditmedia.com"]);
+function allowedUrl(value, hosts) {
+  try {
+    const url = new URL(unescapeUrl(value));
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && hosts.has(url.hostname) ? url.href : null;
+  } catch { return null; }
+}
+const imageUrl = value => allowedUrl(value, imageHosts);
+const videoUrl = value => allowedUrl(value, new Set(["v.redd.it"]));
+const children = listing => Array.isArray(listing?.data?.children) ? listing.data.children : [];
+function externalUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+const restricted = data => data?.over_18 || data?.quarantine || data?.removed_by_category || data?.selftext === "[removed]" || data?.selftext === "[deleted]";
+
+export function normalizeRedditPost(data) {
+  if (!data || !validRedditId(data.id) || !text(data.title, 300) || restricted(data)) return null;
+  const images = [];
+  const add = value => { const url = imageUrl(value); if (url && !images.includes(url)) images.push(url); };
+  // Reddit supplies the album order separately from media_metadata.
+  const gallery = data.gallery_data?.items;
+  if (Array.isArray(gallery)) {
+    for (const entry of gallery.slice(0, 100)) {
+      if (!entry || !Object.hasOwn(data.media_metadata || {}, entry.media_id)) continue;
+      const media = data.media_metadata[entry.media_id];
+      if (media?.status === "valid") add(media.s?.gif || media.s?.u);
+    }
+  } else {
+    add(data.url_overridden_by_dest || data.url);
+    if (!images.length && !data.is_video) {
+      for (const image of (Array.isArray(data.preview?.images) ? data.preview.images : []).slice(0, 20)) add(image?.source?.url);
+    }
+  }
+  const redditVideo = data.secure_media?.reddit_video || data.media?.reddit_video;
+  const video = videoUrl(redditVideo?.hls_url) || videoUrl(redditVideo?.fallback_url);
+  const poster = imageUrl(data.preview?.images?.[0]?.source?.url) || images[0] || null;
+  const original = redditOriginal(data.id);
+  const permalink = redditUrl("https://www.reddit.com" + text(data.permalink, 1024));
+  return {
+    id: data.id.toLowerCase(), title: text(data.title, 300), body: text(data.selftext), author: validRedditName(data.author) && data.author !== "[deleted]" ? data.author : null,
+    subreddit: validRedditName(data.subreddit) ? data.subreddit : null, original: permalink && normalizeRedditUrl(permalink.href) === "/reddit/comments/" + data.id.toLowerCase() ? permalink.href : original,
+    images, video, poster, spoiler: data.spoiler === true, score: count(data.score), commentCount: count(data.num_comments), created: date(data.created_utc),
+    link: !data.is_self && !images.length && !video ? externalUrl(data.url_overridden_by_dest || data.url) : null, comments: [], source: "api"
+  };
+}
+function normalizeComments(data) {
+  return children(data).filter(entry => entry.kind === "t1" && !entry.data?.removed_by_category &&
+    !["[deleted]", "[removed]"].includes(entry.data?.body) && text(entry.data?.body))
+    .slice(0, 20).map(({ data }) => ({ id: text(data.id, 20), author: validRedditName(data.author) ? data.author : null, body: text(data.body, 4000), score: count(data.score) }));
+}
+async function boundedJSON(response, max = 2 * 1024 * 1024) {
+  if (!response.body) throw Error("No response body");
+  const reader = response.body.getReader(), chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) throw Error("Response too large");
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+}
+const request = (fetcher, url, options = {}) => fetcher(url, { signal: AbortSignal.timeout(4500), redirect: "error", cache: "no-store", ...options });
+const configured = env => Boolean(env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET && env.REDDIT_USER_AGENT);
+let savedToken, pendingToken;
+async function getToken(fetcher, env) {
+  const shared = fetcher === fetch && env === process.env;
+  if (shared && savedToken?.until > Date.now()) return savedToken.token;
+  if (shared && pendingToken) return pendingToken;
+  const promise = (async () => {
+    const response = await request(fetcher, "https://www.reddit.com/api/v1/access_token", {
+      method: "POST", headers: { Authorization: "Basic " + Buffer.from(env.REDDIT_CLIENT_ID + ":" + env.REDDIT_CLIENT_SECRET).toString("base64"), "User-Agent": env.REDDIT_USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=client_credentials"
+    });
+    if (!response.ok) { await response.body?.cancel(); return null; }
+    const data = await boundedJSON(response, 32768);
+    if (!text(data.access_token, 4096)) return null;
+    if (shared) savedToken = { token: data.access_token, until: Date.now() + Math.max(0, Math.min(Number(data.expires_in) || 0, 3600) - 60) * 1000 };
+    return data.access_token;
+  })();
+  if (shared) pendingToken = promise;
+  try { return await promise; } finally { if (shared) pendingToken = null; }
+}
+async function api(path, fetcher, env) {
+  try {
+    const token = await getToken(fetcher, env);
+    if (!token) return { state: "unavailable" };
+    const response = await request(fetcher, "https://oauth.reddit.com" + path, { headers: { Authorization: "Bearer " + token, "User-Agent": env.REDDIT_USER_AGENT, Accept: "application/json" } });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401 && fetcher === fetch && env === process.env) savedToken = null;
+      return { state: response.status === 404 ? "not-found" : [403, 451].includes(response.status) ? "restricted" : "unavailable" };
+    }
+    return { state: "ready", data: await boundedJSON(response) };
+  } catch { return { state: "unavailable" }; }
+}
+async function oEmbed(id, fetcher, env) {
+  try {
+    const original = redditOriginal(id);
+    const endpoint = new URL("https://www.reddit.com/oembed");
+    endpoint.searchParams.set("url", original);
+    const response = await request(fetcher, endpoint.href, { headers: { Accept: "application/json", "User-Agent": env.REDDIT_USER_AGENT || "FxtPreview/1.0 (+https://fxt-pi.vercel.app)" } });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return failure(response.status === 404 ? "not-found" : [403, 451].includes(response.status) ? "restricted" : "unavailable");
+    }
+    const data = await boundedJSON(response, 256000);
+    if (!text(data.title, 300) || data.provider_name?.toLowerCase() !== "reddit") return failure("unavailable");
+    // Never inject third-party HTML or scripts from an upstream payload.
+    return { state: "ready", item: { id, title: text(data.title, 300), author: validRedditName(data.author_name) ? data.author_name : null,
+      original, images: [], comments: [], body: "", source: "oembed" } };
+  } catch { return failure("unavailable"); }
+}
+export async function getRedditPost(id, fetcher = fetch, env = process.env) {
+  if (!validRedditId(id)) return failure("not-found");
+  id = id.toLowerCase();
+  if (!configured(env)) return oEmbed(id, fetcher, env);
+  const result = await api("/comments/" + id + "?raw_json=1&limit=20&depth=1&sort=top", fetcher, env);
+  if (result.state !== "ready") return failure(result.state);
+  if (!Array.isArray(result.data)) return failure("unavailable");
+  const data = children(result.data[0]).find(entry => entry.kind === "t3" && entry.data?.id === id)?.data;
+  if (!data) return failure("unavailable");
+  if (restricted(data)) return failure("restricted");
+  const item = normalizeRedditPost(data);
+  if (!item) return failure("unavailable");
+  item.comments = normalizeComments(result.data[1]);
+  return { state: "ready", item };
+}
+export async function getRedditFeed(kind, name, after, fetcher = fetch, env = process.env) {
+  if (!["r", "u"].includes(kind) || !validRedditName(name)) return { state: "not-found", items: [] };
+  if (!configured(env)) return { state: "unconfigured", items: [] };
+  if (after && !/^t3_[a-z0-9]{1,12}$/i.test(after)) return { state: "not-found", items: [] };
+  const path = kind === "r" ? "/r/" + name + "/hot" : "/user/" + name + "/submitted";
+  const result = await api(path + "?raw_json=1&limit=25" + (after ? "&after=" + after : ""), fetcher, env);
+  if (result.state !== "ready") return { state: result.state, items: [] };
+  if (!Array.isArray(result.data?.data?.children)) return { state: "unavailable", items: [] };
+  return { state: "ready", items: children(result.data).filter(entry => entry.kind === "t3").map(entry => normalizeRedditPost(entry.data)).filter(Boolean),
+    after: /^t3_[a-z0-9]{1,12}$/i.test(result.data.data.after || "") ? result.data.data.after : null };
+}
+export async function resolveRedditShare(name, token, fetcher = fetch) {
+  if (!validRedditName(name) || !validRedditShare(token)) return null;
+  let url = "https://www.reddit.com/r/" + name + "/s/" + token;
+  const signal = AbortSignal.timeout(6500);
+  try {
+    for (let i = 0; i < 4; i++) {
+      const response = await request(fetcher, url, { redirect: "manual", signal });
+      await response.body?.cancel();
+      if (![301, 302, 303, 307, 308].includes(response.status)) return null;
+      const location = response.headers.get("location");
+      if (!location) return null;
+      const next = redditUrl(new URL(location, url).href);
+      if (!next || next.protocol !== "https:") return null;
+      const path = normalizeRedditUrl(next.href);
+      if (path?.startsWith("/reddit/comments/")) return path;
+      if (!path?.startsWith("/reddit/share/")) return null;
+      url = next.href;
+    }
+  } catch { /* Leave unavailable shares on the original platform. */ }
+  return null;
+}

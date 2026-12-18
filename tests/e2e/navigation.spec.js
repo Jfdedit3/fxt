@@ -585,3 +585,29 @@ test("only the embedded player permits framing", async ({ request }) => {
   expect(player.headers()["x-frame-options"]).toBeUndefined();
   expect(player.headers()["x-content-type-options"]).toBe("nosniff");
 });
+
+
+
+test("Reddit public links, media gallery, comments, profiles and Discord preview", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByRole("textbox").fill("https://www.reddit.com/r/Fixture/comments/abc123/test/?share=tracking");
+  await page.getByRole("button", { name: "Open link" }).click();
+  await expect(page).toHaveURL(/\/reddit\/comments\/abc123$/);
+  await expect(page.getByRole("heading", { name: "Reddit gallery fixture" })).toBeVisible();
+  await expect(page.locator(".galleryThumbnail")).toHaveCount(2);
+  await expect(page.getByText("A fixture comment")).toBeVisible();
+  const preview = await request.get("/reddit/comments/abc123", { headers: { "User-Agent": "Discordbot/2.0" } });
+  expect(preview.status()).toBe(200);
+  expect(await preview.text()).toContain('id="discord:component-embed"');
+  await page.getByRole("link", { name: "r/Fixture", exact: true }).click();
+  await expect(page).toHaveURL(/\/reddit\/r\/Fixture$/);
+  await expect(page.getByRole("link", { name: "Reddit gallery fixture" })).toBeVisible();
+  const alias = await request.get("/r/Fixture/comments/abc123/test", { maxRedirects: 0 });
+  expect(alias.status()).toBe(307);
+  expect(alias.headers().location).toContain("/reddit/comments/abc123");
+  const share = await request.get("/reddit/share/Fixture/ShortToken", { maxRedirects: 0 });
+  expect(share.status()).toBe(307);
+  expect(share.headers().location).toContain("/reddit/comments/abc123");
+  expect((await request.get("/api/reddit-preview?id=missing")).status()).toBe(404);
+  expect((await request.get("/api/reddit-preview?id=outage")).status()).toBe(503);
+});

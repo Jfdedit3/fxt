@@ -1,5 +1,10 @@
 const sharp = require("sharp");
 const original = globalThis.fetch;
+process.env.REDDIT_CLIENT_ID = "fixture-client";
+process.env.REDDIT_CLIENT_SECRET = "fixture-secret";
+process.env.REDDIT_USER_AGENT = "web:fxt-fixture:v1 (by /u/test)";
+const redditPost = { id: "abc123", title: "Reddit gallery fixture", author: "FixtureUser", subreddit: "Fixture", permalink: "/r/Fixture/comments/abc123/test/", selftext: "Reddit body", score: 42, num_comments: 8, gallery_data: { items: [{ media_id: "one" }, { media_id: "two" }] }, media_metadata: { one: { status: "valid", s: { u: "https://i.redd.it/fixture-one.jpg" } }, two: { status: "valid", s: { u: "https://i.redd.it/fixture-two.jpg" } } } };
+
 const author = { id: "123456", screen_name: "HoldingNuts_3D", name: "HoldingNuts", description: "Public profile regression fixture", followers: 100, statuses: 3 };
 const photo = { id: "2111273616495333805", author, text: "A public post", media: { photos: [{ type: "photo", url: "https://pbs.twimg.com/fixture.jpg" }] } };
 const gif = { id: "2108712786863755502", author, text: "A legacy animation", extended_entities: { media: [{ type: "animated_gif", media_url_https: "https://pbs.twimg.com/poster.jpg", video_info: { variants: [{ content_type: "video/mp4", url: "https://video.twimg.com/tweet_video/fixture.mp4" }] } }] } };
@@ -10,6 +15,16 @@ const mixedMedia = { id: "1874143352154968122", author: { ...author, screen_name
 
 globalThis.fetch = async function(input, options) {
   const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (href === "https://www.reddit.com/api/v1/access_token") return Response.json({ access_token: "fixture-token", expires_in: 3600 });
+  if (href === "https://www.reddit.com/r/Fixture/s/ShortToken") return new Response(null, { status: 302, headers: { location: "https://www.reddit.com/r/Fixture/comments/abc123/test/" } });
+  if (href.startsWith("https://oauth.reddit.com/")) {
+    const path = new URL(href).pathname;
+    if (path === "/comments/abc123") return Response.json([{ data: { children: [{ kind: "t3", data: redditPost }] } }, { data: { children: [{ kind: "t1", data: { id: "testcomment", author: "Commenter", body: "A fixture comment", score: 2 } }] } }]);
+    if (path === "/comments/missing") return new Response(null, { status: 404 });
+    if (path === "/comments/outage") return new Response(null, { status: 503 });
+    if (path === "/r/Fixture/hot" || path === "/user/FixtureUser/submitted") return Response.json({ data: { children: [{ kind: "t3", data: redditPost }], after: null } });
+    return new Response(null, { status: 404 });
+  }
   if (/^https:\/\/pbs\.twimg\.com\/media\/mosaic-fixture-\d+\.jpg/.test(href)) {
     const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#70e1f5" } }).jpeg().toBuffer();
     return new Response(image, { headers: { "Content-Type": "image/jpeg" } });
@@ -80,3 +95,4 @@ globalThis.fetch = async function(input, options) {
   if (url.pathname === `/2/status/${gif.id}` || url.pathname.endsWith(`/status/${gif.id}`)) return Response.json({ status: gif });
   return new Response(null, { status: 404 });
 };
+

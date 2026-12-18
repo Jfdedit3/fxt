@@ -1,3 +1,4 @@
+import { handleRedditAlias, handleRedditDiscord } from "./app/middleware/reddit.mjs";
 import { handlePixivAlias, handlePixivDiscord } from "./app/middleware/pixiv.mjs";
 import { handleYoutubeLegacy, handleYoutubeHandle, handleYoutubeDiscord } from "./app/middleware/youtube.mjs";
 import { handleXMediaAlias, handleXStatusDiscord } from "./app/middleware/x.mjs";
@@ -5,6 +6,9 @@ import { NextResponse } from "next/server.js";
 
 export function middleware(request) {
   const discord = /Discordbot\//i.test(request.headers.get("user-agent") || "");
+
+  const redditAlias = handleRedditAlias(request);
+  if (redditAlias) return redditAlias;
 
   // 1. Pixiv legacy aliases (redirect for all clients)
   const pixivRedirect = handlePixivAlias(request);
@@ -25,6 +29,9 @@ export function middleware(request) {
   // Non-Discord clients: nothing else to rewrite
   if (!discord) return NextResponse.next();
 
+  const redditRewrite = handleRedditDiscord(request, discord);
+  if (redditRewrite) return redditRewrite;
+
   // 5. Discordbot-specific rewrites
   const pixivRewrite = handlePixivDiscord(request, discord);
   if (pixivRewrite) return pixivRewrite;
@@ -40,6 +47,11 @@ export function middleware(request) {
 
 export const config = {
   matcher: [
+    "/r/:path*",
+    "/u/:name",
+    "/comments/:path*",
+    "/gallery/:id",
+    "/reddit/comments/:id",
     "/:username/status/:id",
     "/:username/status/:id/:media/:index",
     "/i/web/status/:id",
@@ -54,3 +66,4 @@ export const config = {
     "/:locale/users/:id"
   ]
 };
+

@@ -1,7 +1,7 @@
 export function imageDownloadSource(value) {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || url.username || url.password || url.port || !(/(^|\.)(ytimg\.com|ggpht\.com|googleusercontent\.com)$/.test(url.hostname) || url.hostname === "pbs.twimg.com")) return null;
+    if (url.protocol !== "https:" || url.username || url.password || url.port || !(/(^|\.)(ytimg\.com|ggpht\.com|googleusercontent\.com)$/.test(url.hostname) || ["pbs.twimg.com", "i.redd.it", "preview.redd.it", "external-preview.redd.it", "i.redditmedia.com"].includes(url.hostname))) return null;
     return url.href;
   } catch { return null; }
 }
@@ -25,3 +25,4 @@ export async function downloadImage(request, fetcher = fetch) {
   } catch { return new Response("Image temporarily unavailable.", { status: 502, headers }); }
   finally { clearTimeout(timer); }
 }
+
