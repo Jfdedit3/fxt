@@ -145,7 +145,7 @@ async function publicPreview(id, fetcher, permalink) {
   for (const host of ["vxreddit.com", "rxddit.com"]) {
     try {
       const response = await request(fetcher, "https://" + host + path, {
-        signal: AbortSignal.timeout(3500), headers: { Accept: "text/html", "User-Agent": "FxtPreview/1.0 (+https://fxt-pi.vercel.app)" }
+        signal: AbortSignal.timeout(3500), headers: { Accept: "text/html", "User-Agent": "Discordbot/2.0 (+https://fxt-pi.vercel.app)" }
       });
       if (!response.ok) { await response.body?.cancel(); continue; }
       const item = parseRedditPreview(await boundedText(response, 256000), id);
