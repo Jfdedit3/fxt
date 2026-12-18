@@ -139,10 +139,12 @@ export function parseRedditPreview(html, id) {
     subreddit: validRedditName(subreddit) ? subreddit : null, original: original.href,
     video, poster, images: !video && poster ? [poster] : [], comments: [], body: "", source: "public-preview" };
 }
-async function publicPreview(id, fetcher) {
+async function publicPreview(id, fetcher, permalink) {
+  const parsed = redditUrl(permalink);
+  const path = parsed && normalizeRedditUrl(parsed.href) === "/reddit/comments/" + id ? parsed.pathname : "/r/all/comments/" + id + "/";
   for (const host of ["vxreddit.com", "rxddit.com"]) {
     try {
-      const response = await request(fetcher, "https://" + host + "/comments/" + id + "/", {
+      const response = await request(fetcher, "https://" + host + path, {
         signal: AbortSignal.timeout(3500), headers: { Accept: "text/html", "User-Agent": "FxtPreview/1.0 (+https://fxt-pi.vercel.app)" }
       });
       if (!response.ok) { await response.body?.cancel(); continue; }
@@ -181,7 +183,11 @@ async function oEmbed(id, fetcher, env) {
 export async function getRedditPost(id, fetcher = fetch, env = process.env) {
   if (!validRedditId(id)) return failure("not-found");
   id = id.toLowerCase();
-  if (!configured(env)) return (await publicPreview(id, fetcher)) || oEmbed(id, fetcher, env);
+  if (!configured(env)) {
+    const basic = await oEmbed(id, fetcher, env);
+    const preview = await publicPreview(id, fetcher, basic.item?.original);
+    return preview || basic;
+  }
   const result = await api("/comments/" + id + "?raw_json=1&limit=20&depth=1&sort=top", fetcher, env);
   if (result.state !== "ready") return failure(result.state);
   if (!Array.isArray(result.data)) return failure("unavailable");

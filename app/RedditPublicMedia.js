@@ -18,7 +18,7 @@ function safeMedia(value, video = false) {
   } catch { return null; }
 }
 
-export default function RedditPublicMedia({ id }) {
+export default function RedditPublicMedia({ id, original }) {
   const [media, setMedia] = useState(null);
   useEffect(() => {
     if (!validRedditId(id)) return;
@@ -26,7 +26,8 @@ export default function RedditPublicMedia({ id }) {
     const timeout = setTimeout(() => controller.abort(), 9000);
     async function load() {
       try {
-        const response = await fetch("https://vxreddit.com/comments/" + id + "/", { signal: controller.signal, credentials: "omit" });
+        const path = normalizeRedditUrl(original) === "/reddit/comments/" + id.toLowerCase() ? new URL(original).pathname : "/r/all/comments/" + id + "/";
+        const response = await fetch("https://vxreddit.com" + path, { signal: controller.signal, credentials: "omit" });
         if (!response.ok) return;
         const html = await response.text();
         if (html.length > 256000) return;
@@ -41,7 +42,7 @@ export default function RedditPublicMedia({ id }) {
     }
     load();
     return () => { controller.abort(); clearTimeout(timeout); };
-  }, [id]);
+  }, [id, original]);
   if (!media) return null;
   return media.video ? <VideoPlayer src={media.video} poster={media.poster} mediaId={"reddit:" + id} preload="metadata" /> :
     <ImageGallery images={[{ url: media.poster }]} username="reddit" />;

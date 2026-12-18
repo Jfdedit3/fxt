@@ -38,7 +38,7 @@ export default async function RedditPost({ params }) {
       {!item && state === "unavailable" ? <RedditEmbed key={id} id={id} /> : !item ? <><h1><T>Reddit content unavailable</T></h1><p><T>This content is restricted or requires access on Reddit.</T></p></> : <>
         <h1>{item.title}</h1>
         <p className="detailMeta">{item.subreddit && <Link href={"/reddit/r/" + item.subreddit} prefetch={false}>r/{item.subreddit}</Link>}{item.author && <> · <Link href={"/reddit/u/" + item.author} prefetch={false}>u/{item.author}</Link></>}</p>
-        {item.source === "oembed" && <><RedditPublicMedia key={id} id={id} /><p className="detailMeta"><T>Limited Reddit preview. Open Reddit for media and comments.</T></p></>}
+        {item.source === "oembed" && <><RedditPublicMedia key={id} id={id} original={item.original} /><p className="detailMeta"><T>Limited Reddit preview. Open Reddit for media and comments.</T></p></>}
         {item.body && !item.spoiler && <p className="postText">{item.body}</p>}
         {item.spoiler ? <details><summary><T>Show spoiler</T></summary><p className="postText">{item.body}</p>{media}</details> : media}
         {item.link && <p><a className="plainLink" href={item.link} target="_blank" rel="noreferrer"><T>Open external link ↗</T></a></p>}

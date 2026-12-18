@@ -124,7 +124,10 @@ test("Public Reddit preview validates post identity and video URLs", async () =>
   assert.match(item.video, /^https:\/\/vxreddit.com/);
   assert.equal(parseRedditPreview(html, "different"), null);
   const result = await getRedditPost("abc123", async url => {
-    assert.equal(url, "https://vxreddit.com/comments/abc123/");
+    const u = new URL(url);
+    if (u.hostname === "www.reddit.com") return Response.json({ title: "Test", provider_name: "reddit", author_name: "test",
+      html: '<a href="https://www.reddit.com/r/Test/comments/abc123/title/">Test</a>' });
+    assert.equal(url, "https://vxreddit.com/r/Test/comments/abc123/title/");
     return new Response(html);
   }, {});
   assert.equal(result.item.source, "public-preview");
