@@ -109,7 +109,8 @@ async function api(path, fetcher, env) {
 }
 async function oEmbed(id, fetcher, env) {
   try {
-    const original = redditOriginal(id);
+    // Reddit oEmbed requires a subreddit-style permalink.
+    const original = "https://www.reddit.com/r/all/comments/" + id + "/";
     const endpoint = new URL("https://www.reddit.com/oembed");
     endpoint.searchParams.set("url", original);
     const response = await request(fetcher, endpoint.href, { headers: { Accept: "application/json", "User-Agent": env.REDDIT_USER_AGENT || "FxtPreview/1.0 (+https://fxt-pi.vercel.app)" } });
@@ -119,9 +120,16 @@ async function oEmbed(id, fetcher, env) {
     }
     const data = await boundedJSON(response, 256000);
     if (!text(data.title, 300) || data.provider_name?.toLowerCase() !== "reddit") return failure("unavailable");
-    // Never inject third-party HTML or scripts from an upstream payload.
+    // Extract only a validated Reddit permalink. Never render upstream HTML.
+    const links = typeof data.html === "string" ? [...data.html.matchAll(/href="([^"]+)"/g)] : [];
+    const permalink = links.map(match => redditUrl(match[1])).find(url =>
+      url && url.hostname === "www.reddit.com" &&
+      normalizeRedditUrl(url.href) === "/reddit/comments/" + id &&
+      url.pathname.split("/")[1] === "r" && url.pathname.split("/")[3] === "comments");
+    const subreddit = permalink && validRedditName(permalink.pathname.split("/")[2]) ? permalink.pathname.split("/")[2] : null;
+    const thumbnail = imageUrl(data.thumbnail_url);
     return { state: "ready", item: { id, title: text(data.title, 300), author: validRedditName(data.author_name) ? data.author_name : null,
-      original, images: [], comments: [], body: "", source: "oembed" } };
+      subreddit, original: permalink?.href || original, images: thumbnail ? [thumbnail] : [], comments: [], body: "", source: "oembed" } };
   } catch { return failure("unavailable"); }
 }
 export async function getRedditPost(id, fetcher = fetch, env = process.env) {

@@ -65,7 +65,7 @@ test("State separation and no fallback around API restrictions", async () => {
 });
 test("No credentials uses official oEmbed, ignoring untrusted HTML and distinguishing failures", async () => {
   const result = await getRedditPost("abc123", async url => {
-    const u = new URL(url); assert.equal(u.pathname, "/oembed"); assert.equal(u.searchParams.get("url"), redditOriginal("abc123"));
+    const u = new URL(url); assert.equal(u.pathname, "/oembed"); assert.equal(u.searchParams.get("url"), "https://www.reddit.com/r/all/comments/abc123/");
     return Response.json({ title: "Official preview", provider_name: "reddit", author_name: "test", html: "<script>alert(1)</script>" });
   }, {});
   assert.equal(result.state, "ready"); assert.equal(result.item.source, "oembed"); assert.equal(result.item.images.length, 0); assert.ok(!("html" in result.item));
@@ -101,4 +101,15 @@ test("Reddit short shares fall back to GET when HEAD is unsupported", async () =
 
 test("Verified Reddit share remains available when the server is blocked", async () => {
   assert.equal(await resolveRedditShare("FitGirlRepack", "etAQfP6xZE", async () => { throw Error("blocked"); }), "/reddit/comments/1yls39n");
+});
+
+test("oEmbed displays validated title, author and permalink without executing HTML", async () => {
+  const result = await getRedditPost("abc123", async () => Response.json({
+    title: "Public title", author_name: "test", provider_name: "reddit",
+    html: '<a href="https://www.reddit.com/r/Test/comments/abc123/title/">Public title</a><script>alert(1)</script>'
+  }), {});
+  assert.equal(result.item.title, "Public title");
+  assert.equal(result.item.subreddit, "Test");
+  assert.equal(result.item.original, "https://www.reddit.com/r/Test/comments/abc123/title/");
+  assert.ok(!("html" in result.item));
 });
