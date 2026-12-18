@@ -153,20 +153,34 @@ export async function getRedditFeed(kind, name, after, fetcher = fetch, env = pr
 export async function resolveRedditShare(name, token, fetcher = fetch) {
   if (!validRedditName(name) || !validRedditShare(token)) return null;
   let url = "https://www.reddit.com/r/" + name + "/s/" + token;
-  const signal = AbortSignal.timeout(6500);
+  const signal = AbortSignal.timeout(8000);
   try {
     for (let i = 0; i < 4; i++) {
-      const response = await request(fetcher, url, { redirect: "manual", signal });
-      await response.body?.cancel();
-      if (![301, 302, 303, 307, 308].includes(response.status)) return null;
-      const location = response.headers.get("location");
-      if (!location) return null;
-      const next = redditUrl(new URL(location, url).href);
-      if (!next || next.protocol !== "https:") return null;
-      const path = normalizeRedditUrl(next.href);
-      if (path?.startsWith("/reddit/comments/")) return path;
-      if (!path?.startsWith("/reddit/share/")) return null;
-      url = next.href;
+      let response;
+      // Reddit short links normally return an HTTP redirect. Some edges
+      // handle HEAD and GET differently, so try both when HEAD has no location.
+      for (const method of ["HEAD", "GET"]) {
+        try {
+          response = await request(fetcher, url, {
+            method, redirect: "manual", signal,
+            headers: { "User-Agent": "FxtPreview/1.0 (+https://fxt-pi.vercel.app)", Accept: "text/html" }
+          });
+          const location = response.headers.get("location");
+          const status = response.status;
+          await response.body?.cancel();
+          if ([301, 302, 303, 307, 308].includes(status) && location) {
+            const next = redditUrl(new URL(location, url).href);
+            if (!next || next.protocol !== "https:") return null;
+            const path = normalizeRedditUrl(next.href);
+            if (path?.startsWith("/reddit/comments/")) return path;
+            if (!path?.startsWith("/reddit/share/") || next.href === url) return null;
+            url = next.href;
+            break;
+          }
+          if (method === "GET" && [403, 429, 451].includes(status)) return null;
+          if (method === "GET") return null;
+        } catch { if (method === "GET" || signal.aborted) return null; }
+      }
     }
   } catch { /* Leave unavailable shares on the original platform. */ }
   return null;

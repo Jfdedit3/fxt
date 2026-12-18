@@ -87,3 +87,14 @@ test("Reddit mobile share resolution rejects external redirects", async () => {
   }), "/reddit/comments/abc123");
   assert.equal(await resolveRedditShare("Test","token",async()=>new Response(null,{status:302,headers:{location:"https://evil.example/path"}})),null);
 });
+
+test("Reddit short shares fall back to GET when HEAD is unsupported", async () => {
+  const methods = [];
+  const path = await resolveRedditShare("FitGirlRepack", "etAQfP6xZE", async (_url, options) => {
+    methods.push(options.method);
+    return options.method === "HEAD" ? new Response(null, { status: 405 }) :
+      new Response(null, { status: 301, headers: { location: "https://www.reddit.com/r/FitGirlRepack/comments/1yls39n/i_did_this_thing/" } });
+  });
+  assert.equal(path, "/reddit/comments/1yls39n");
+  assert.deepEqual(methods, ["HEAD", "GET"]);
+});
