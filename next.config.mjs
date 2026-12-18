@@ -20,7 +20,7 @@ const config = {
             "style-src 'self' 'unsafe-inline'", // Tailwind/CSS-in-JS
             "img-src 'self' data: https: blob:", // images from Twitter, YouTube, Pixiv, etc.
             "media-src 'self' https://video.twimg.com https://*.youtube.com https://*.ytimg.com https://v.redd.it https://vxreddit.com blob:", // video sources
-            "connect-src 'self' https://api.fxtwitter.com https://api.vxtwitter.com https://api.phixiv.net https://i.pximg.net https://pbs.twimg.com https://video.twimg.com https://*.youtube.com https://*.googleapis.com https://www.youtube.com https://v.redd.it", // upstream APIs
+            "connect-src 'self' https://api.fxtwitter.com https://api.vxtwitter.com https://api.phixiv.net https://i.pximg.net https://pbs.twimg.com https://video.twimg.com https://*.youtube.com https://*.googleapis.com https://www.youtube.com https://v.redd.it https://vxreddit.com", // upstream APIs
             "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.reddit.com https://publish.reddit.com https://www.reddit.com", // Embedded players
             "worker-src 'self' blob:", // hls.js workers
             "font-src 'self' data:",
