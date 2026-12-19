@@ -16,6 +16,13 @@ test("global response headers prevent MIME sniffing and protect non-player pages
   assert.equal(headers["referrer-policy"], "strict-origin-when-cross-origin");
   assert.match(headers["permissions-policy"], /camera=\(\)/);
   assert.match(headers["strict-transport-security"], /max-age=\d+/);
-  assert.match(headers["content-security-policy"], /default-src 'self'/);
-  assert.match(headers["content-security-policy"], /frame-ancestors 'none'/);
+  const framingCsp = framing.headers.find(header => header.key === "Content-Security-Policy").value;
+  assert.match(framingCsp, /default-src 'self'/);
+  assert.match(framingCsp, /frame-ancestors 'none'/);
+  assert.doesNotMatch(framingCsp, /unpkg\.com|cdn\.jsdelivr\.net/);
+  const player = rules.find(rule => rule.source === "/:username/status/:id/player");
+  assert.ok(player, "the player route must have its own CSP");
+  const playerCsp = player.headers.find(header => header.key === "Content-Security-Policy").value;
+  assert.match(playerCsp, /frame-ancestors \*/);
+  assert.ok(!player.headers.some(header => header.key === "X-Frame-Options"));
 });

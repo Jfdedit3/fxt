@@ -64,17 +64,11 @@ async function redisCacheSet(key, value) {
 
 export async function fetchApi(url, fetcher = fetch) {
   if (fetcher !== fetch || process.env.FXT_E2E === "1") return requestApi(url, fetcher);
-
-  // Try Redis cache first
-  const redisCached = await redisCacheGet(url);
-  if (redisCached) return redisCached;
-
-  // Fallback to local cache (which deduplicates concurrent requests)
-  const result = await localCache(url, () => requestApi(url, fetcher));
-
-  // Populate Redis cache on success
-  if (result.state === "ready") {
-    await redisCacheSet(url, result);
-  }
-  return result;
+  return localCache(url, async () => {
+    const redisCached = await redisCacheGet(url);
+    if (redisCached) return redisCached;
+    const result = await requestApi(url, fetcher);
+    if (result.state === "ready") await redisCacheSet(url, result);
+    return result;
+  });
 }
