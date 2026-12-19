@@ -1,6 +1,17 @@
-# Fxt — X/Twitter link preview alternative
+# Fxt — link previews for X, YouTube, Pixiv and Reddit
 
-A Vercel-ready Next.js app that converts public X/Twitter status links into pages with server-rendered Open Graph and Twitter Card metadata.
+A Vercel-ready Next.js app that turns public X/Twitter, YouTube, Pixiv and Reddit links into pages with server-rendered Open Graph and Twitter Card metadata, plus rich Discord embeds.
+
+## Supported links
+
+| Platform | Examples |
+| --- | --- |
+| X / Twitter | `/username`, `/username/status/:id`, `/i/web/status/:id` |
+| YouTube | `/watch?v=:id`, `/shorts/:id`, `/@handle`, `/youtube/channel/:id` |
+| Pixiv | `/artworks/:id`, `/en/artworks/:id`, `/en/users/:id` |
+| Reddit | `/r/:sub/comments/:id`, `/comments/:id`, `/gallery/:id`, `/u/:name` |
+
+Replace the original domain with your Fxt domain, or paste the link on the homepage.
 
 ## Deploy to Vercel
 
@@ -32,7 +43,7 @@ The post page includes a working **Copy Fxt link** button. Post identifiers and 
 
 ## Important upstream dependency
 
-This project currently retrieves post data from the public `api.fxtwitter.com` endpoint. It is a separate front end and metadata renderer, but **it is not an independent data provider**. Availability, rate limits, API response formats, and media access depend on that upstream service. A true independent provider would require a supported data source or separately maintained compatible backend.
+X posts come from the public `api.fxtwitter.com` endpoint (with `api.vxtwitter.com` as a fallback source), Pixiv from `phixiv.net`, and Reddit from `vxreddit.com`. It is a separate front end and metadata renderer, but **it is not an independent data provider**. Availability, rate limits, API response formats, and media access depend on that upstream service. A true independent provider would require a supported data source or separately maintained compatible backend.
 
 The video proxy only accepts HTTPS MP4/WebM URLs hosted on `video.twimg.com`, rejects redirects and nonstandard ports, and enforces upstream connection and idle-read timeouts. It forwards HTTP Range requests so browsers can buffer and seek within the stream. It does not download or permanently store video files. The app does not intentionally maintain a public feed or database of requested posts. It does not bypass private or restricted posts. Do not treat this initial implementation as production-hardened against abuse; add platform-level rate limiting and monitoring before operating it at scale.
 
