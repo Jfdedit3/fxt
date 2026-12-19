@@ -63,6 +63,8 @@ GIF conversion runs in the Node.js function and uses `ffmpeg-static`. The Next.j
 
 ## Reliability and resource limits
 
+Rate limits identify clients through `x-real-ip` / `x-forwarded-for` only on Vercel (or when `FXT_TRUST_PROXY=1` is set behind a trusted reverse proxy); otherwise all clients share one bucket so spoofed headers cannot bypass quotas.
+
 Profile lookups try the v2 profile endpoint, the stable numeric ID when provided by an author link, the legacy profile endpoint, then the account author in its public timeline. A single upstream 404 does not produce a missing-profile page. Timeline requests can fall back to the numeric user ID. API responses are validated before rendering; transient failures are retried once. Confirmed missing profiles/posts return 404; temporary failures redirect to a friendly non-indexable 503 page with a retry link.
 
 Media limits apply **per running function instance** (or **globally** when Redis is configured): 6 GIF requests/minute/client, 120 video requests/minute/client, 2 simultaneous GIF conversions and 16 upstream video streams. They are bounded in-memory protections; with Redis they become a distributed account-wide quota. Conversions have a 25-second deadline; connections and video reads have timeouts; client cancellation stops video streaming.

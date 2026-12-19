@@ -1,5 +1,5 @@
 /* Network-first navigation only. Never persist user posts, videos or API responses. */
-const CACHE_NAME = "fxt-assets-v1";
+const CACHE_NAME = "fxt-assets-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.js",
@@ -28,11 +28,32 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
-  // Static assets: cache-first
   const url = new URL(event.request.url);
-  if (STATIC_ASSETS.includes(url.pathname) || url.pathname.startsWith("/_next/")) {
+
+  // Versioned build assets never change: cache-first
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
-      caches.match(event.request).then((cached) => cached || fetch(event.request))
+      caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      }))
+    );
+    return;
+  }
+
+  // Unversioned static files: serve cached copy but refresh it in the background
+  if (STATIC_ASSETS.includes(url.pathname) && url.pathname !== "/") {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) => cache.match(event.request).then((cached) => {
+        const refresh = fetch(event.request).then((response) => {
+          if (response.ok) cache.put(event.request, response.clone());
+          return response;
+        });
+        return cached || refresh;
+      }))
     );
     return;
   }

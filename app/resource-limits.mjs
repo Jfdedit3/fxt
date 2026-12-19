@@ -33,8 +33,13 @@ export function createResourceGuard(now = Date.now) {
 
 export const resourceGuard = createResourceGuard();
 
+const trustProxyHeaders = () => Boolean(process.env.VERCEL) || process.env.FXT_TRUST_PROXY === "1";
+
 export function requestKey(request) {
-  const address = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "anonymous";
+  let address = "anonymous";
+  if (trustProxyHeaders()) {
+    address = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0].trim() || address;
+  }
   return createHash("sha256").update(address).digest("hex");
 }
 
