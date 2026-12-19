@@ -566,7 +566,11 @@ test("profile search filters loaded posts without pretending to search all of X"
 test("local favorites and appearance settings survive navigation", async ({ page }) => {
   await page.goto("/HoldingNuts_3D");
   await page.getByRole("button", { name: /Save favorite/ }).click();
-  await page.getByRole("button", { name: /Settings/ }).click();
+  const settingsButton = page.getByRole("button", { name: /Settings/ });
+  await expect(async () => {
+    if ((await settingsButton.getAttribute("aria-expanded")) !== "true") await settingsButton.click();
+    await expect(page.getByLabel("Theme", { exact: true })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
   await page.getByLabel("Theme", { exact: true }).selectOption("amoled");
   await page.getByLabel("Data saver").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme","amoled");
