@@ -567,7 +567,7 @@ test("local favorites and appearance settings survive navigation", async ({ page
   await page.goto("/HoldingNuts_3D");
   await page.getByRole("button", { name: /Save favorite/ }).click();
   await page.getByRole("button", { name: /Settings/ }).click();
-  await page.getByLabel("Theme", { exact: true }).selectOption("amoled");
+  await page.locator(".fxtToolsPanel select").selectOption("amoled");
   await page.getByLabel("Data saver").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme","amoled");
   await page.reload();
